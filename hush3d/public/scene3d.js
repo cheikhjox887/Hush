@@ -4,6 +4,8 @@
  * there are no asset downloads.
  */
 import * as THREE from '/vendor/three.module.js';
+import { buildHouse } from '/house.js';
+import { buildHumanoid } from '/humanoid.js';
 
 const WALL_H = 2.7;
 const EYE = 1.62;
@@ -15,6 +17,7 @@ let camera = null;
 let torch = null;
 let dust = null;
 let levelRoot = null;
+let house = null;
 let currentLevelId = 0;
 let ready = false;
 let yaw = 0;
@@ -27,7 +30,9 @@ let lastNow = 0;
 let aimedKey = '';
 let arms = null;
 let figure = null;
+let figures = {};
 let figureMats = null;
+let figureState = { x: 0, z: 0, angle: 0, has: false, id: null };
 let walkPhase = 0;
 
 function buildArms() {
@@ -64,9 +69,19 @@ function buildArms() {
   arms = g;
 }
 
+function buildFigures() {
+  figures = {};
+  Object.keys(CHARACTER_PALETTE).forEach((id) => {
+    const h = buildHumanoid(CHARACTER_PALETTE[id]);
+    h.group.visible = false;
+    scene.add(h.group);
+    figures[id] = h;
+  });
+}
+
 function buildFigure() {
-  const coat = new THREE.MeshLambertMaterial({ color: 0x1b1b22 });
-  const skin = new THREE.MeshLambertMaterial({ color: 0x6b4a3a });
+  const coat = new THREE.MeshLambertMaterial({ color: 0x3a3a44 });
+  const skin = new THREE.MeshLambertMaterial({ color: 0x8a6150 });
   const dark = new THREE.MeshLambertMaterial({ color: 0x0e0e12 });
   figureMats = { coat, skin, dark };
 
@@ -146,10 +161,10 @@ function aimAtOpen(map, x, y) {
 const cam = { angle: 0 };
 
 const CHARACTER_PALETTE = {
-  hoodie: { coat: 0x23252d, accent: 0x14151a },
-  coat: { coat: 0x3b382f, accent: 0x1d1b16 },
-  scrubs: { coat: 0x8d9a94, accent: 0x4a524f },
-  dress: { coat: 0x6f1722, accent: 0x2a0a0f }
+  hoodie: { coat: 0x2b2e38, accent: 0x15161b, trousers: 0x22242c, hair: '#141010', skin: 0x9a6f57 },
+  coat: { coat: 0x4a4438, accent: 0x211d17, trousers: 0x2b2a26, hair: '#1a1410', skin: 0x8d6450 },
+  scrubs: { coat: 0x9aa7a1, accent: 0x5d6b66, trousers: 0x8f9c96, hair: '#241a14', skin: 0xa87a60 },
+  dress: { coat: 0x7c1c28, accent: 0x34070d, trousers: 0x2a1116, hair: '#2a1414', skin: 0xa87a62 }
 };
 
 function paletteFor(id) {
@@ -370,8 +385,9 @@ function buildProp(spot, mats) {
       g.add(box(0.95, 0.12, 0.4, mats.linen, 0, 0.52, -0.62));
       break;
     case 'door':
-      g.add(box(0.92, 2.15, 0.07, mats.wood, 0, 1.08, 0, 0.5));
-      g.add(box(0.05, 0.05, 0.05, mats.brass, 0.32, 1.05, 0.06));
+      // an open door standing against the wall, so the doorway stays walkable
+      g.add(box(0.9, 2.1, 0.06, mats.wood, -0.42, 1.05, 0, 1.45));
+      g.add(box(0.04, 0.04, 0.04, mats.brass, -0.05, 1.0, 0.06));
       break;
     default:
       g.add(box(0.6, 0.6, 0.6, mats.woodDark, 0, 0.3, 0));
@@ -443,6 +459,9 @@ function buildLevel(map) {
     levelRoot.add(prop);
   });
 
+  house = buildHouse(map);
+  levelRoot.add(house.group);
+
   scene.add(levelRoot);
   currentLevelId = id;
 }
@@ -498,7 +517,7 @@ function init(canvas) {
   scene.add(dust);
 
   buildArms();
-  buildFigure();
+  buildFigures();
 
   ready = true;
 }
@@ -567,7 +586,36 @@ export function render(snap, map, role, input, now) {
     arms.visible = !snap.hidden;
   }
 
-  if (figure) {
+  if (house) house.update(posX, posZ, dt);
+
+  if (figures && Object.keys(figures).length) {
+    const op = snap.opponent;
+    const activeId = snap.opponentCharacter || 'hoodie';
+    Object.keys(figures).forEach((id) => { figures[id].group.visible = false; });
+    const fig = figures[activeId] || figures.hoodie;
+    if (op && snap.opponentVisible && fig) {
+      if (!figureState.has || figureState.id !== activeId) {
+        figureState.x = op.x;
+        figureState.z = op.y;
+        figureState.has = true;
+        figureState.id = activeId;
+      }
+      const dx = op.x - figureState.x;
+      const dz = op.y - figureState.z;
+      figureState.x += dx * 0.25;
+      figureState.z += dz * 0.25;
+      const speed = Math.hypot(dx, dz) / Math.max(dt, 0.001);
+      if (Math.hypot(dx, dz) > 0.012) figureState.angle = Math.atan2(dx, dz);
+      fig.group.visible = true;
+      fig.group.position.set(figureState.x, 0, figureState.z);
+      fig.group.rotation.y = figureState.angle + Math.PI;
+      fig.update(dt, speed, 0);
+    } else {
+      figureState.has = false;
+    }
+  }
+
+  if (false && figure) {
     const op = snap.opponent;
     if (op && snap.opponentVisible) {
       if (!figure.has) {

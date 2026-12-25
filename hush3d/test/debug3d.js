@@ -130,6 +130,17 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     return { rays: out, rows, cam: [st.snap.self.x, st.snap.self.y] };
   });
   console.log('RAY', JSON.stringify(ray));
+  const hit = await page.evaluate(() => {
+    const THREE = window.__three;
+    const cam = window.__cam();
+    const scene = window.__scene();
+    const rc = new THREE.Raycaster();
+    const dir = new THREE.Vector3(0, 0, -1).applyEuler(cam.rotation);
+    rc.set(cam.position, dir);
+    const hits = rc.intersectObject(scene, true).filter((h) => h.object.isMesh).slice(0, 3);
+    return hits.map((h) => ({ d: h.distance.toFixed(2), mat: h.object.material.type, color: h.object.material.color ? h.object.material.color.getHexString() : null, map: !!h.object.material.map, parent: h.object.parent ? h.object.parent.type : null }));
+  });
+  console.log('HIT', JSON.stringify(hit));
   await browser.close();
   server.kill('SIGKILL');
   process.exit(0);

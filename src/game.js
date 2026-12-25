@@ -185,6 +185,9 @@ function roundPayload(room, playerId) {
       w: map.w,
       h: map.h,
       grid: map.grid,
+      rooms: map.rooms || [],
+      hunterSpawn: map.hunterSpawn,
+      hiderSpawn: map.hiderSpawn,
       spots: map.spots
     },
     endsAt: room.round.endsAt,

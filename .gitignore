@@ -3,3 +3,9 @@ node_modules/
 __pycache__/
 *.pyc
 .DS_Store
+hush3d/node_modules/
+*.zip
+__pycache__/
+*.pyc
+.ssh_hush
+.ssh_hush.pub

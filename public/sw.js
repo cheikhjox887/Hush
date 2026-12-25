@@ -4,13 +4,14 @@
  * The Hunt service worker: network first, cache as the safety net.
  */
 
-const CACHE = 'hunt-shell-v1';
+const CACHE = 'hunt-shell-v2';
 const SHELL = [
   '/',
   '/index.html',
-  '/styles.css?v=1',
-  '/app.js?v=1',
-  '/voice.js?v=1',
+  '/styles.css?v=2',
+  '/app.js?v=2',
+  '/voice.js?v=2',
+  '/render.js?v=2',
   '/manifest.webmanifest',
   '/icons/icon-192.png',
   '/icons/icon-512.png'

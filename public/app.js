@@ -106,14 +106,19 @@
       '<div class="screen">' +
         '<div class="hero">' +
           '<div class="mark">' +
-            '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12Z" stroke="#e0353f" stroke-width="1.6"/><circle cx="12" cy="12" r="2.6" fill="#e0353f"/></svg>' +
+            '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 2.6c-3.4 0-6.2 2.8-6.2 6.2 0 2.3 1.2 4.3 3.1 5.4l-1.1 7.2h8.4l-1.1-7.2c1.9-1.1 3.1-3.1 3.1-5.4 0-3.4-2.8-6.2-6.2-6.2Z" stroke="#c8102e" stroke-width="1.5" stroke-linejoin="round"/><circle cx="12" cy="8.8" r="2.1" fill="#c8102e"/></svg>' +
             'Two phones &middot; one dark building' +
           '</div>' +
           '<h1>H<span>U</span>SH</h1>' +
           '<p>One of you hunts. One of you hides. The hunter sees the whole building and feels you getting closer. The hider sees a torch and nothing else.</p>' +
         '</div>' +
+        '<section class="panel solo-panel">' +
+          '<div class="eyebrow">On your own tonight</div>' +
+          '<button class="primary solo" data-action="solo">Play solo against the house</button>' +
+          '<div class="fineprint">No second phone. The house hunts you, or hides from you.</div>' +
+        '</section>' +
         '<section class="panel">' +
-          '<div class="eyebrow">Start a game</div>' +
+          '<div class="eyebrow">Start a game with a partner</div>' +
           '<label class="field"><span>Your name</span>' +
             '<input type="text" id="name-create" maxlength="16" placeholder="Your name" value="' + esc(state.name) + '">' +
           '</label>' +
@@ -175,7 +180,7 @@
     return '' +
       '<div class="screen">' +
         '<div class="mark">' +
-          '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12Z" stroke="#e0353f" stroke-width="1.6"/><circle cx="12" cy="12" r="2.6" fill="#e0353f"/></svg>' +
+          '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 2.6c-3.4 0-6.2 2.8-6.2 6.2 0 2.3 1.2 4.3 3.1 5.4l-1.1 7.2h8.4l-1.1-7.2c1.9-1.1 3.1-3.1 3.1-5.4 0-3.4-2.8-6.2-6.2-6.2Z" stroke="#c8102e" stroke-width="1.5" stroke-linejoin="round"/><circle cx="12" cy="8.8" r="2.1" fill="#c8102e"/></svg>' +
           'HUSH' +
         '</div>' +
         '<section class="panel">' +
@@ -285,6 +290,7 @@
 
     drawBoard(s, map, role);
     if (role === 'hunter') drawMinimap(s, map);
+    updateAmbience(s, role, performance.now());
     updateHud(s, role);
     updateOverlay(s);
     updateSenses(s, role);
@@ -295,159 +301,14 @@
   function drawBoard(s, map, role) {
     var cv = document.getElementById('board');
     if (!cv) return;
-    var ctx = cv.getContext('2d');
-    var w = cv.width;
-    var h = cv.height;
-    var cell = w / 8;
-    var litRadius = role === 'hunter' ? 3.4 : 2.7;
-    var ox = w / 2 - state.cam.x * cell;
-    var oy = h / 2 - state.cam.y * cell;
-
-    ctx.clearRect(0, 0, w, h);
-    ctx.fillStyle = '#040408';
-    ctx.fillRect(0, 0, w, h);
-
-    var fromX = Math.max(0, Math.floor((0 - ox) / cell) - 1);
-    var toX = Math.min(map.w - 1, Math.ceil((w - ox) / cell) + 1);
-    var fromY = Math.max(0, Math.floor((0 - oy) / cell) - 1);
-    var toY = Math.min(map.h - 1, Math.ceil((h - oy) / cell) + 1);
-
-    for (var y = fromY; y <= toY; y += 1) {
-      for (var x = fromX; x <= toX; x += 1) {
-        var known = role === 'hunter' || state.explored.has(x + ',' + y);
-        if (!known) continue;
-        var px = ox + x * cell;
-        var py = oy + y * cell;
-        var lit = Math.hypot(x + 0.5 - s.self.x, y + 0.5 - s.self.y) <= litRadius;
-        if (map.grid[y][x] === 1) {
-          ctx.fillStyle = lit ? '#3b3b54' : role === 'hunter' ? '#232333' : '#1b1b28';
-          ctx.fillRect(px, py, cell + 0.6, cell + 0.6);
-          ctx.fillStyle = lit ? 'rgba(255,255,255,0.10)' : 'rgba(255,255,255,0.05)';
-          ctx.fillRect(px, py, cell + 0.6, 2);
-        } else {
-          ctx.fillStyle = lit ? '#15151f' : role === 'hunter' ? '#0c0c14' : '#090910';
-          ctx.fillRect(px, py, cell + 0.6, cell + 0.6);
-        }
-      }
-    }
-
-    var spots = state.round.level.spots;
-    for (var i = 0; i < spots.length; i += 1) {
-      var spot = spots[i];
-      var knownSpot = role === 'hunter' || state.explored.has(spot.x + ',' + spot.y);
-      if (!knownSpot) continue;
-      var sx = ox + (spot.x + 0.5) * cell;
-      var sy = oy + (spot.y + 0.5) * cell;
-      var size = cell * 0.5;
-      var color = SPOT_COLORS[spot.kind] || '#9aa0b4';
-      var near = s.nearSpot && s.nearSpot.id === spot.id;
-      ctx.save();
-      ctx.translate(sx, sy);
-      ctx.globalAlpha = near ? 0.95 : 0.55;
-      ctx.fillStyle = color;
-      ctx.fillRect(-size / 2, -size / 2, size, size);
-      if (near) {
-        ctx.globalAlpha = 0.9;
-        ctx.strokeStyle = color;
-        ctx.lineWidth = 2;
-        ctx.strokeRect(-size * 0.9, -size * 0.9, size * 1.8, size * 1.8);
-      }
-      ctx.restore();
-    }
-
-    if (role === 'hider' && s.hunterVisible && s.hunter) {
-      var hx = ox + s.hunter.x * cell;
-      var hy = oy + s.hunter.y * cell;
-      ctx.beginPath();
-      ctx.arc(hx, hy, cell * 0.34, 0, Math.PI * 2);
-      ctx.fillStyle = '#e0353f';
-      ctx.shadowColor = 'rgba(224,53,63,0.9)';
-      ctx.shadowBlur = cell * 0.7;
-      ctx.fill();
-      ctx.shadowBlur = 0;
-    }
-
-    var mx = ox + s.self.x * cell;
-    var my = oy + s.self.y * cell;
-    ctx.beginPath();
-    ctx.arc(mx, my, cell * 0.26, 0, Math.PI * 2);
-    ctx.fillStyle = role === 'hunter' ? '#ffd9dc' : '#dbe6ff';
-    ctx.shadowColor = role === 'hunter' ? 'rgba(224,53,63,0.9)' : 'rgba(160,190,255,0.85)';
-    ctx.shadowBlur = cell * 0.6;
-    ctx.fill();
-    ctx.shadowBlur = 0;
-
-    var radius = (role === 'hunter' ? 5.4 : 2.9) * cell;
-    var grad = ctx.createRadialGradient(mx, my, cell * 0.2, mx, my, radius);
-    if (role === 'hunter') {
-      grad.addColorStop(0, 'rgba(255, 236, 220, 0.08)');
-      grad.addColorStop(0.5, 'rgba(4, 4, 8, 0.14)');
-      grad.addColorStop(1, 'rgba(3, 3, 6, 0.42)');
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, w, h);
-    } else {
-      var glowGrad = ctx.createRadialGradient(mx, my, 0, mx, my, 3.1 * cell);
-      glowGrad.addColorStop(0, 'rgba(255, 216, 176, 0.22)');
-      glowGrad.addColorStop(0.55, 'rgba(255, 196, 156, 0.07)');
-      glowGrad.addColorStop(1, 'rgba(255, 180, 140, 0)');
-      ctx.fillStyle = glowGrad;
-      ctx.fillRect(0, 0, w, h);
-      var dark = ctx.createRadialGradient(mx, my, 2.6 * cell, mx, my, 4.6 * cell);
-      dark.addColorStop(0, 'rgba(3, 3, 7, 0)');
-      dark.addColorStop(1, 'rgba(3, 3, 7, 0.92)');
-      ctx.fillStyle = dark;
-      ctx.fillRect(0, 0, w, h);
-    }
-
-    if (role === 'hunter') {
-      var beat = s.heartbeat || 0;
-      if (beat > 0.02) {
-        var pulse = 0.55 + 0.45 * Math.sin(performance.now() / (520 - beat * 380));
-        var red = ctx.createRadialGradient(mx, my, radius * 0.6, mx, my, Math.max(w, h) * 0.72);
-        red.addColorStop(0, 'rgba(224,53,63,0)');
-        red.addColorStop(1, 'rgba(224,53,63,' + (0.3 * beat * pulse).toFixed(3) + ')');
-        ctx.fillStyle = red;
-        ctx.fillRect(0, 0, w, h);
-      }
-    }
+    window.HushView.draw(cv, s, map, role, state.input, performance.now());
   }
 
-  function drawMinimap(s, map) {
-    var cv = state.minimap;
-    if (!cv || !cv.getContext) return;
+  function drawMinimap(s, map, role) {
+    var cv = document.getElementById('minimap');
+    if (!cv) return;
     cv.style.display = 'block';
-    var boxW = 112;
-    var boxH = Math.max(58, Math.round((boxW * map.h) / map.w));
-    if (cv.width !== boxW * 2 || cv.height !== boxH * 2) {
-      cv.width = boxW * 2;
-      cv.height = boxH * 2;
-      cv.style.width = boxW + 'px';
-      cv.style.height = boxH + 'px';
-    }
-    var ctx = cv.getContext('2d');
-    var w = cv.width;
-    var h = cv.height;
-    ctx.clearRect(0, 0, w, h);
-    var sx = w / map.w;
-    var sy = h / map.h;
-    ctx.fillStyle = 'rgba(10,10,16,0.9)';
-    ctx.fillRect(0, 0, w, h);
-    for (var y = 0; y < map.h; y += 1) {
-      for (var x = 0; x < map.w; x += 1) {
-        if (map.grid[y][x] !== 1) continue;
-        ctx.fillStyle = 'rgba(120,130,160,0.30)';
-        ctx.fillRect(x * sx, y * sy, Math.ceil(sx), Math.ceil(sy));
-      }
-    }
-    var spots = state.round.level.spots;
-    ctx.fillStyle = 'rgba(224,53,63,0.65)';
-    for (var i = 0; i < spots.length; i += 1) {
-      ctx.fillRect(spots[i].x * sx, spots[i].y * sy, Math.max(2.5, sx), Math.max(2.5, sy));
-    }
-    ctx.beginPath();
-    ctx.arc(s.self.x * sx, s.self.y * sy, 4, 0, Math.PI * 2);
-    ctx.fillStyle = '#ffe9ec';
-    ctx.fill();
+    window.HushView.minimap(cv, s, map, role);
   }
 
   // ------------------------------------------------------------ hud + feel
@@ -528,6 +389,169 @@
       }
     }
   };
+
+  var ambience = {
+    started: false,
+    rumble: null,
+    rumbleGain: null,
+    breath: null,
+    breathGain: null,
+    nextCreak: 0,
+    lastX: 0,
+    lastY: 0,
+    walked: 0
+  };
+
+  function startAmbience(ctx) {
+    if (ambience.started || !ctx) return;
+    ambience.started = true;
+    try {
+      var master = ctx.createGain();
+      master.gain.value = 0.5;
+      master.connect(ctx.destination);
+
+      var drone = ctx.createGain();
+      drone.gain.value = 0.05;
+      drone.connect(master);
+      [43, 58, 87].forEach(function (freq, i) {
+        var osc = ctx.createOscillator();
+        osc.type = i === 2 ? 'sine' : 'triangle';
+        osc.frequency.value = freq;
+        var g = ctx.createGain();
+        g.gain.value = i === 2 ? 0.25 : 0.6;
+        osc.connect(g);
+        g.connect(drone);
+        osc.start();
+      });
+
+      var lfo = ctx.createOscillator();
+      lfo.frequency.value = 0.07;
+      var lfoGain = ctx.createGain();
+      lfoGain.gain.value = 0.025;
+      lfo.connect(lfoGain);
+      lfoGain.connect(drone.gain);
+      lfo.start();
+
+      var noiseLen = Math.floor(ctx.sampleRate * 3);
+      var noiseBuf = ctx.createBuffer(1, noiseLen, ctx.sampleRate);
+      var nd = noiseBuf.getChannelData(0);
+      for (var i = 0; i < noiseLen; i += 1) nd[i] = (Math.random() * 2 - 1) * 0.6;
+      var air = ctx.createBufferSource();
+      air.buffer = noiseBuf;
+      air.loop = true;
+      var airFilter = ctx.createBiquadFilter();
+      airFilter.type = 'lowpass';
+      airFilter.frequency.value = 380;
+      var airGain = ctx.createGain();
+      airGain.gain.value = 0.028;
+      air.connect(airFilter);
+      airFilter.connect(airGain);
+      airGain.connect(master);
+      air.start();
+
+      var rumble = ctx.createBufferSource();
+      rumble.buffer = noiseBuf;
+      rumble.loop = true;
+      var rumbleFilter = ctx.createBiquadFilter();
+      rumbleFilter.type = 'lowpass';
+      rumbleFilter.frequency.value = 90;
+      var rumbleGain = ctx.createGain();
+      rumbleGain.gain.value = 0;
+      rumble.connect(rumbleFilter);
+      rumbleFilter.connect(rumbleGain);
+      rumbleGain.connect(master);
+      rumble.start();
+      ambience.rumble = rumble;
+      ambience.rumbleGain = rumbleGain;
+
+      var breath = ctx.createBufferSource();
+      breath.buffer = noiseBuf;
+      breath.loop = true;
+      var breathFilter = ctx.createBiquadFilter();
+      breathFilter.type = 'bandpass';
+      breathFilter.frequency.value = 620;
+      breathFilter.Q.value = 0.8;
+      var breathGain = ctx.createGain();
+      breathGain.gain.value = 0;
+      breath.connect(breathFilter);
+      breathFilter.connect(breathGain);
+      breathGain.connect(master);
+      breath.start();
+      ambience.breath = breath;
+      ambience.breathGain = breathGain;
+    } catch (err) {
+      /* audio is a bonus, never a blocker */
+    }
+  }
+
+  function creak() {
+    var ctx = Sound.ensure();
+    if (!ctx) return;
+    try {
+      var len = Math.floor(ctx.sampleRate * 1.1);
+      var buf = ctx.createBuffer(1, len, ctx.sampleRate);
+      var d = buf.getChannelData(0);
+      for (var i = 0; i < len; i += 1) {
+        var env = Math.sin((i / len) * Math.PI);
+        d[i] = (Math.random() * 2 - 1) * env * 0.5;
+      }
+      var src = ctx.createBufferSource();
+      src.buffer = buf;
+      var bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.Q.value = 9;
+      var now = ctx.currentTime;
+      bp.frequency.setValueAtTime(340, now);
+      bp.frequency.exponentialRampToValueAtTime(180, now + 0.9);
+      var g = ctx.createGain();
+      g.gain.value = 0.05;
+      src.connect(bp);
+      bp.connect(g);
+      g.connect(ctx.destination);
+      src.start();
+    } catch (err) {
+      /* ignore */
+    }
+  }
+
+  function updateAmbience(s, role, now) {
+    var ctx = Sound.ctx;
+    if (!ctx) return;
+    startAmbience(ctx);
+    var prox = s.proximity || 0;
+    var beat = s.heartbeat || 0;
+    try {
+      if (ambience.rumbleGain) {
+        var target = role === 'hider' && !s.hidden ? 0.02 + prox * 0.16 : role === 'hunter' ? 0.015 : 0;
+        var current = ambience.rumbleGain.gain.value;
+        ambience.rumbleGain.gain.value = current + (target - current) * 0.06;
+      }
+      if (ambience.breathGain) {
+        var bt = role === 'hider' && prox > 0.25 ? (0.012 + prox * 0.05) * (0.55 + 0.45 * Math.sin(now * 0.0042)) : 0;
+        var bc = ambience.breathGain.gain.value;
+        ambience.breathGain.gain.value = bc + (bt - bc) * 0.05;
+      }
+    } catch (err) {
+      /* ignore */
+    }
+    if (now > ambience.nextCreak) {
+      ambience.nextCreak = now + 9000 + Math.random() * 16000;
+      creak();
+    }
+
+    // footsteps from real distance walked
+    var dx = s.self.x - ambience.lastX;
+    var dy = s.self.y - ambience.lastY;
+    if (ambience.lastX || ambience.lastY) {
+      ambience.walked += Math.hypot(dx, dy);
+      if (ambience.walked > 0.62) {
+        ambience.walked = 0;
+        Sound.step(role === 'hunter' ? 0.75 : 0.45);
+      }
+    }
+    ambience.lastX = s.self.x;
+    ambience.lastY = s.self.y;
+  }
 
   function vibrate(ms) {
     if (typeof navigator.vibrate === 'function') {
@@ -833,6 +857,7 @@
       state.explored = new Set();
       state.cam = { x: payload.level ? 0 : 0, y: 0 };
       state.overlayKey = null;
+      if (window.HushView) window.HushView.reset();
       state.offered = state.offered && true;
       var veil = document.getElementById('hidden-veil');
       if (veil) veil.remove();
@@ -936,6 +961,21 @@
       state.name = name;
       try { localStorage.setItem(NAME_KEY, name); } catch (err) {}
       call('create', { name: name }, function (res) {
+        if (res && res.ok) {
+          saveSession({ code: res.code, playerId: res.playerId, token: res.token });
+          state.snap = res.state;
+          render();
+        }
+      });
+      return;
+    }
+
+    if (action === 'solo') {
+      var soloField = document.getElementById('name-create');
+      var soloName = soloField && soloField.value.trim() ? soloField.value.trim() : state.name;
+      state.name = soloName;
+      try { localStorage.setItem(NAME_KEY, soloName); } catch (err) {}
+      call('create', { name: soloName, solo: true }, function (res) {
         if (res && res.ok) {
           saveSession({ code: res.code, playerId: res.playerId, token: res.token });
           state.snap = res.state;

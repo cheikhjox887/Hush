@@ -49,34 +49,86 @@ let walkPhase = 0;
 
 function buildArms() {
   const g = new THREE.Group();
-  const sleeve = new THREE.MeshBasicMaterial({ color: 0x23252b });
-  const skin = new THREE.MeshBasicMaterial({ color: 0x6d4c3e });
-  const metal = new THREE.MeshBasicMaterial({ color: 0x1c1f24 });
-  const lens = new THREE.MeshBasicMaterial({ color: 0xffe6bd });
+  // Unlit materials: the torch is the only light and it sits at the eye, so a
+  // lit material would make the hands glow. Two tones fake the shading.
+  const glove = new THREE.MeshBasicMaterial({ color: 0x2a2521 });
+  const gloveDark = new THREE.MeshBasicMaterial({ color: 0x1b1815 });
+  const sleeve = new THREE.MeshBasicMaterial({ color: 0x1f2126 });
+  const sleeveLit = new THREE.MeshBasicMaterial({ color: 0x2a2d33 });
+  const metal = new THREE.MeshBasicMaterial({ color: 0x191b1f });
+  const metalLit = new THREE.MeshBasicMaterial({ color: 0x33373d });
+  const lens = new THREE.MeshBasicMaterial({ color: 0xfff2d2 });
 
-  const forearm = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.24), sleeve);
-  forearm.position.set(0.175, -0.33, -0.42);
-  forearm.rotation.set(0.42, -0.2, 0);
-  g.add(forearm);
+  const seg = (r1, r2, len, mat, radial) =>
+    new THREE.Mesh(new THREE.CylinderGeometry(r1, r2, len, radial || 10), mat);
+  const ball = (r, mat) => new THREE.Mesh(new THREE.SphereGeometry(r, 12, 10), mat);
 
-  const hand = new THREE.Mesh(new THREE.BoxGeometry(0.062, 0.055, 0.085), skin);
-  hand.position.set(0.1, -0.235, -0.585);
-  g.add(hand);
+  // forearm coming up from the bottom right corner
+  const arm = seg(0.033, 0.028, 0.34, sleeve, 12);
+  arm.position.set(0.245, -0.45, -0.6);
+  arm.rotation.set(0.18, 0.1, -0.12);
+  g.add(arm);
 
-  const torch = new THREE.Mesh(new THREE.CylinderGeometry(0.021, 0.026, 0.16, 8), metal);
-  torch.rotation.x = Math.PI / 2;
-  torch.position.set(0.1, -0.228, -0.675);
-  g.add(torch);
+  const cuff = seg(0.029, 0.029, 0.03, sleeveLit, 12);
+  cuff.position.set(0.222, -0.33, -0.59);
+  cuff.rotation.set(0.22, 0.1, -0.12);
+  g.add(cuff);
 
-  const head = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.028, 0.045, 8), metal);
+  // wrist and palm of a gloved hand
+  const wrist = seg(0.024, 0.024, 0.05, gloveDark, 10);
+  wrist.position.set(0.207, -0.293, -0.578);
+  wrist.rotation.set(0.3, 0.1, -0.1);
+  g.add(wrist);
+
+  const palm = new THREE.Mesh(new THREE.BoxGeometry(0.066, 0.05, 0.086), glove);
+  palm.position.set(0.176, -0.258, -0.556);
+  palm.rotation.set(-0.22, 0.14, 0.16);
+  g.add(palm);
+
+  // four fingers curling round the barrel
+  for (let i = 0; i < 4; i += 1) {
+    const f = seg(0.0095, 0.0088, 0.05, i % 2 ? gloveDark : glove, 8);
+    f.position.set(0.142 - i * 0.001, -0.234 - i * 0.0115, -0.594 + i * 0.002);
+    f.rotation.set(1.42, 0.1, 0.06);
+    g.add(f);
+    const tip = ball(0.009, gloveDark);
+    tip.position.set(0.131, -0.247 - i * 0.0115, -0.589 + i * 0.002);
+    g.add(tip);
+  }
+
+  // thumb over the barrel
+  const thumb = seg(0.0105, 0.0095, 0.052, glove, 8);
+  thumb.position.set(0.2, -0.232, -0.602);
+  thumb.rotation.set(1.32, 0.1, -0.5);
+  g.add(thumb);
+
+  // torch barrel, head and lens
+  const barrel = seg(0.021, 0.023, 0.17, metal, 12);
+  barrel.rotation.x = Math.PI / 2;
+  barrel.position.set(0.158, -0.248, -0.665);
+  g.add(barrel);
+
+  const ring = seg(0.026, 0.026, 0.016, metalLit, 12);
+  ring.rotation.x = Math.PI / 2;
+  ring.position.set(0.158, -0.248, -0.745);
+  g.add(ring);
+
+  const head = seg(0.033, 0.027, 0.05, metal, 14);
   head.rotation.x = Math.PI / 2;
-  head.position.set(0.1, -0.228, -0.775);
+  head.position.set(0.158, -0.248, -0.775);
   g.add(head);
 
-  const glass = new THREE.Mesh(new THREE.CircleGeometry(0.026, 10), lens);
-  glass.position.set(0.1, -0.228, -0.798);
+  const bezel = seg(0.035, 0.035, 0.007, metalLit, 14);
+  bezel.rotation.x = Math.PI / 2;
+  bezel.position.set(0.158, -0.248, -0.801);
+  g.add(bezel);
+
+  const glass = new THREE.Mesh(new THREE.CircleGeometry(0.029, 16), lens);
+  glass.position.set(0.158, -0.248, -0.806);
+  glass.rotation.y = Math.PI;
   g.add(glass);
 
+  g.position.set(0, -0.02, 0);
   camera.add(g);
   arms = g;
 }
@@ -818,6 +870,7 @@ window.__hush3d = () => ({
 
 window.__scene = () => scene;
 window.__torch = () => torch;
+window.__arms = () => arms;
 window.__level = () => levelRoot;
 window.__cam = () => camera;
 

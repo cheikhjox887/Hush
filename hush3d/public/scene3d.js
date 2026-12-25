@@ -161,10 +161,10 @@ function aimAtOpen(map, x, y) {
 const cam = { angle: 0 };
 
 const CHARACTER_PALETTE = {
-  hoodie: { coat: 0x2b2e38, accent: 0x15161b, trousers: 0x22242c, hair: '#141010', skin: 0x9a6f57 },
-  coat: { coat: 0x4a4438, accent: 0x211d17, trousers: 0x2b2a26, hair: '#1a1410', skin: 0x8d6450 },
-  scrubs: { coat: 0x9aa7a1, accent: 0x5d6b66, trousers: 0x8f9c96, hair: '#241a14', skin: 0xa87a60 },
-  dress: { coat: 0x7c1c28, accent: 0x34070d, trousers: 0x2a1116, hair: '#2a1414', skin: 0xa87a62 }
+  hoodie: { coat: 0x2b2e38, accent: 0x15161b, trousers: 0x33363f, hair: '#141010', skin: 0x9a6f57 },
+  coat: { coat: 0x4a4438, accent: 0x211d17, trousers: 0x3b3934, hair: '#1a1410', skin: 0x8d6450 },
+  scrubs: { coat: 0x9aa7a1, accent: 0x5d6b66, trousers: 0x76847f, hair: '#241a14', skin: 0xa87a60 },
+  dress: { coat: 0x7c1c28, accent: 0x34070d, trousers: 0x3a1a20, hair: '#2a1414', skin: 0xa87a62 }
 };
 
 function paletteFor(id) {
@@ -608,7 +608,7 @@ export function render(snap, map, role, input, now) {
       if (Math.hypot(dx, dz) > 0.012) figureState.angle = Math.atan2(dx, dz);
       fig.group.visible = true;
       fig.group.position.set(figureState.x, 0, figureState.z);
-      fig.group.rotation.y = figureState.angle + Math.PI;
+      fig.group.rotation.y = figureState.angle;
       fig.update(dt, speed, 0);
     } else {
       figureState.has = false;

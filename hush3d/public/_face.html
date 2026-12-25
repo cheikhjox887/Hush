@@ -1,0 +1,39 @@
+<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;background:#0b0a0c;overflow:hidden}canvas{display:block}</style></head>
+<body><script type="module">
+import * as THREE from '/vendor/three.module.js';
+import { buildHumanoid } from '/humanoid.js';
+const PAL = {
+  hoodie: { coat: 0x2b2e38, accent: 0x15161b, trousers: 0x33363f, hair: '#141010', skin: 0x9a6f57 },
+  coat: { coat: 0x4a4438, accent: 0x211d17, trousers: 0x3b3934, hair: '#1a1410', skin: 0x8d6450 },
+  scrubs: { coat: 0x9aa7a1, accent: 0x5d6b66, trousers: 0x76847f, hair: '#241a14', skin: 0xa87a60 },
+  dress: { coat: 0x7c1c28, accent: 0x34070d, trousers: 0x3a1a20, hair: '#2a1414', skin: 0xa87a62 }
+};
+const W=390,H=844;
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(W,H); renderer.setPixelRatio(2);
+document.body.appendChild(renderer.domElement);
+const scene=new THREE.Scene(); scene.background=new THREE.Color(0x0b0a0c);
+const cam=new THREE.PerspectiveCamera(46,W/H,0.05,60);
+scene.add(new THREE.AmbientLight(0xffe8d0,0.35));
+const key=new THREE.SpotLight(0xffd9b0,18,16,0.6,0.55,1.5);
+key.position.set(0.5,2.7,3.0); key.target.position.set(0,1.2,0);
+scene.add(key); scene.add(key.target);
+const fill=new THREE.PointLight(0x9fb4ff,2.5,12); fill.position.set(-1.6,1.9,-1.4); scene.add(fill);
+const figs=[];
+function clear(){ figs.forEach(f=>scene.remove(f.group)); figs.length=0; }
+window.__one=(id)=>{
+  clear();
+  const f=buildHumanoid(PAL[id]); scene.add(f.group); figs.push(f);
+  cam.fov=34; cam.position.set(0,1.42,1.85); cam.lookAt(0,1.28,0); cam.updateProjectionMatrix();
+  renderer.render(scene,cam);
+};
+window.__row=()=>{
+  clear();
+  Object.keys(PAL).forEach((id,i)=>{ const f=buildHumanoid(PAL[id]); f.group.position.x=(i-1.5)*0.8; scene.add(f.group); figs.push(f); });
+  cam.fov=46; cam.position.set(0,1.45,4.4); cam.lookAt(0,1.15,0); cam.updateProjectionMatrix();
+  renderer.render(scene,cam);
+};
+window.__yaw=(a)=>{ figs.forEach(f=>{ f.group.rotation.y=a; }); renderer.render(scene,cam); };
+window.__ready=true;
+renderer.setAnimationLoop(()=>{ figs.forEach(f=>f.update(0.016,0,0)); renderer.render(scene,cam); });
+</script></body></html>

@@ -157,8 +157,9 @@ export function buildHumanoid(palette) {
   group.add(hips);
 
   // pelvis
-  const pelvis = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.18, 0.2), mats.trouser);
-  pelvis.position.y = 0.02;
+  const pelvis = new THREE.Mesh(new THREE.CapsuleGeometry(0.135, 0.06, 4, 10), mats.trouser);
+  pelvis.scale.set(1, 1, 0.78);
+  pelvis.position.y = 0.01;
   hips.add(pelvis);
 
   // torso
@@ -167,8 +168,8 @@ export function buildHumanoid(palette) {
   torso.scale.set(1.05, 1, 0.72);
   hips.add(torso);
 
-  const chest = new THREE.Mesh(new THREE.CapsuleGeometry(0.175, 0.16, 6, 12), mats.coat);
-  chest.position.y = 0.44;
+  const chest = new THREE.Mesh(new THREE.CapsuleGeometry(0.168, 0.18, 6, 12), mats.coat);
+  chest.position.y = 0.42;
   chest.scale.set(1.02, 1, 0.7);
   hips.add(chest);
 
@@ -176,6 +177,10 @@ export function buildHumanoid(palette) {
   const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.062, 0.1, 10), mats.skin);
   neck.position.y = 0.62;
   hips.add(neck);
+
+  const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.088, 0.1, 0.06, 12, 1, true), mats.coatPlain);
+  collar.position.y = 0.585;
+  hips.add(collar);
 
   const headGroup = new THREE.Group();
   headGroup.position.y = 0.73;
@@ -185,13 +190,14 @@ export function buildHumanoid(palette) {
   skull.scale.set(0.92, 1.08, 0.98);
   headGroup.add(skull);
 
-  const face = new THREE.Mesh(new THREE.PlaneGeometry(0.15, 0.17), mats.face);
-  face.position.set(0, -0.005, 0.104);
+  const faceGeo = new THREE.SphereGeometry(0.1095, 26, 22, Math.PI / 2 - 0.60, 1.20, Math.PI / 2 - 0.62, 1.24);
+  const face = new THREE.Mesh(faceGeo, mats.face);
+  face.scale.set(0.92, 1.08, 0.98);
   headGroup.add(face);
 
-  const hair = new THREE.Mesh(new THREE.SphereGeometry(0.112, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.58), mats.hair);
-  hair.position.y = 0.008;
-  hair.scale.set(0.96, 1.05, 1.02);
+  const hair = new THREE.Mesh(new THREE.SphereGeometry(0.114, 18, 14, 0, Math.PI * 2, 0, Math.PI * 0.38), mats.hair);
+  hair.position.set(0, 0.012, -0.012);
+  hair.scale.set(0.97, 1.10, 1.04);
   headGroup.add(hair);
 
   const jaw = new THREE.Mesh(new THREE.SphereGeometry(0.088, 12, 10), mats.skin);
@@ -201,32 +207,40 @@ export function buildHumanoid(palette) {
 
   function arm(side) {
     const shoulder = new THREE.Group();
-    shoulder.position.set(side * 0.2, 0.5, 0);
+    shoulder.position.set(side * 0.172, 0.485, 0);
     hips.add(shoulder);
 
-    const deltoid = new THREE.Mesh(new THREE.SphereGeometry(0.075, 12, 10), mats.coatPlain);
+    const deltoid = new THREE.Mesh(new THREE.SphereGeometry(0.079, 14, 12), mats.coat);
+    deltoid.scale.set(1, 0.95, 0.94);
     shoulder.add(deltoid);
 
-    const upper = new THREE.Mesh(new THREE.CapsuleGeometry(0.055, 0.2, 4, 10), mats.coat);
-    upper.position.y = -0.14;
+    const upper = new THREE.Mesh(new THREE.CapsuleGeometry(0.058, 0.21, 4, 10), mats.coat);
+    upper.position.y = -0.125;
     shoulder.add(upper);
 
     const elbow = new THREE.Group();
-    elbow.position.y = -0.27;
+    elbow.position.y = -0.255;
     shoulder.add(elbow);
 
-    const fore = new THREE.Mesh(new THREE.CapsuleGeometry(0.047, 0.18, 4, 10), mats.coat);
-    fore.position.y = -0.12;
+    const fore = new THREE.Mesh(new THREE.CapsuleGeometry(0.049, 0.19, 4, 10), mats.coat);
+    fore.position.y = -0.105;
     elbow.add(fore);
 
-    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 8), mats.skin);
-    hand.scale.set(0.8, 1.15, 0.55);
-    hand.position.y = -0.25;
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.05, 12, 10), mats.skin);
+    hand.scale.set(0.82, 1.05, 0.6);
+    hand.position.y = -0.245;
     elbow.add(hand);
 
-    const fingers = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.075, 0.035), mats.skin);
-    fingers.position.set(0, -0.29, 0.012);
+    const fingers = new THREE.Mesh(new THREE.CapsuleGeometry(0.028, 0.05, 4, 8), mats.skin);
+    fingers.rotation.x = Math.PI / 2;
+    fingers.scale.set(1, 1, 0.7);
+    fingers.position.set(0, -0.285, 0.016);
     elbow.add(fingers);
+
+    const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(0.018, 0.035, 4, 6), mats.skin);
+    thumb.position.set(side * -0.035, -0.245, 0.022);
+    thumb.rotation.z = side * 0.5;
+    elbow.add(thumb);
 
     return { shoulder, elbow };
   }

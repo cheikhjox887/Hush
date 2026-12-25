@@ -4,6 +4,7 @@
 <body><script type="module">
 import * as THREE from 'three';
 import { GLTFLoader } from '/vendor/loaders/GLTFLoader.js';
+import { ColladaLoader } from '/vendor/loaders/ColladaLoader.js';
 const W=390,H=844;
 const renderer=new THREE.WebGLRenderer({antialias:true});
 renderer.setSize(W,H); renderer.setPixelRatio(2);
@@ -28,6 +29,19 @@ window.__load=(url)=>{
       if(g.animations&&g.animations.length){ const m=new THREE.AnimationMixer(root); const a=m.clipAction(g.animations[0]); a.play(); mixerList.push(m); }
       const box=new THREE.Box3().setFromObject(root);
       res({clips, size:[box.max.x-box.min.x, box.max.y-box.min.y, box.max.z-box.min.z]});
+    },undefined,rej);
+  });
+};
+window.__dae=(url,scale)=>{
+  return new Promise((res,rej)=>{
+    new ColladaLoader().load(url,(c)=>{
+      const root=c.scene;
+      root.scale.setScalar(scale||1);
+      root.traverse((o)=>{ if(o.isMesh){ o.castShadow=true; o.receiveShadow=true; } });
+      scene.add(root);
+      if(c.animations && c.animations.length){ const m=new THREE.AnimationMixer(root); m.clipAction(c.animations[0]).play(); mixerList.push(m); }
+      const b=new THREE.Box3().setFromObject(root);
+      res({clips:(c.animations||[]).map(a=>a.name), h:Number((b.max.y-b.min.y).toFixed(3)), minY:Number(b.min.y.toFixed(2))});
     },undefined,rej);
   });
 };

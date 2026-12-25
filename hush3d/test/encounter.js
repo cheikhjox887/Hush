@@ -103,7 +103,17 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await sleep(300);
   }
   console.log('seen', seen);
-  await sleep(700);
+  for (let k = 0; k < 14; k += 1) {
+    await hider.evaluate(() => {
+      const s = window.__hunt.state.snap;
+      if (s && s.opponent && s.self) {
+        const yaw = Math.atan2(-(s.opponent.x - s.self.x), -(s.opponent.y - s.self.y));
+        if (window.HushScene) window.HushScene.setYaw(yaw);
+      }
+    });
+    await sleep(150);
+  }
+  await sleep(400);
   await hider.screenshot({ path: path.join(OUT, '11-hider-sees-hunter.png') });
   await hunter.screenshot({ path: path.join(OUT, '12-hunter-view.png') });
 

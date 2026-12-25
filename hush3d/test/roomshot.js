@@ -15,7 +15,21 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await p.waitForSelector('#name-create', { timeout: 20000 });
   await p.fill('#name-create', 'Joey');
   await p.click('[data-action="solo"]');
-  await sleep(6000);
+  // wait for the rigged DAE character to finish loading and replace the box figures
+  let rig = null;
+  for (let i = 0; i < 60; i += 1) {
+    rig = await p.evaluate(() => {
+      const scene = window.__scene ? window.__scene() : null;
+      if (!scene) return null;
+      let sk = 0, head = null;
+      scene.traverse((o) => { if (o.isSkinnedMesh) sk += 1; });
+      return sk > 0 ? { sk } : null;
+    });
+    if (rig) break;
+    await sleep(1000);
+  }
+  console.log('rigged', JSON.stringify(rig));
+  await sleep(1500);
   await p.evaluate(() => {
     window.__tp = (x, y) => { window.__tpPos = { x, y }; };
     const loop = () => {
@@ -42,10 +56,17 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const targetX = r.x + 1.95, targetY = r.y + 2.2;
   await p.evaluate(([x, y]) => window.__tp(x, y), [camX, camY]);
   await sleep(1600);
-  const yaw = Math.atan2(targetX - camX, targetY - camY);
+  const yaw = Math.atan2(-(targetX - camX), -(targetY - camY));
   await p.evaluate((a) => { if (window.HushScene) window.HushScene.setYaw(a); }, yaw);
-  await sleep(900);
-  await p.screenshot({ path: path.join(OUT, '42-bedroom-bed.png') });
+  await sleep(700);
+  await p.evaluate(() => {
+    const cam = window.__cam();
+    const d = cam.getWorldDirection(new (window.__vec3)());
+    const st = window.__hunt.state.snap;
+    window.__forceOpponent = { x: st.self.x + d.x * 2.4, z: st.self.y + d.z * 2.4, id: 'hoodie' };
+  });
+  await sleep(1200);
+  await p.screenshot({ path: path.join(OUT, '80-character-in-room.png') });
   console.log('bed room', JSON.stringify(r), 'cam', camX.toFixed(1), camY.toFixed(1));
   await browser.close(); server.kill('SIGKILL'); process.exit(0);
 })().catch((e) => { console.error('FAIL', e); process.exit(1); });

@@ -6,10 +6,11 @@
 import * as THREE from '/vendor/three.module.js';
 import { buildHouse } from '/house.js';
 import { buildHumanoid } from '/humanoid.js';
-import { GLTFLoader } from '/vendor/loaders/GLTFLoader.js';
+import { ColladaLoader } from '/vendor/loaders/ColladaLoader.js';
 import { clone as cloneSkeleton } from '/vendor/utils/SkeletonUtils.js';
 
-const CHAR_URL = '/models/Soldier.glb';
+const CHAR_URL = '/models/aj/Walking.dae';
+const IDLE_URL = '/models/aj/Idle.dae';
 let charProto = null;
 let charClips = [];
 let idleClip = null;
@@ -95,12 +96,13 @@ function loadRigged() {
   if (charProto) { applyRigged(); return; }
   if (charLoading) return;
   charLoading = true;
-  const loader = new GLTFLoader();
-  loader.load(CHAR_URL, (gltf) => {
-    charProto = gltf.scene;
-    charClips = gltf.animations || [];
+  const loader = new ColladaLoader();
+  loader.load(CHAR_URL, (collada) => {
+    charProto = collada.scene;
+    charClips = collada.animations || [];
     charLoading = false;
     applyRigged();
+    loadIdle();
   }, undefined, () => { charLoading = false; });
 }
 
@@ -130,14 +132,7 @@ function applyRigged() {
     if (old && old.group) scene.remove(old.group);
     const root = cloneSkeleton(charProto);
     root.visible = false;
-    root.updateMatrixWorld(true);
-    const b0 = new THREE.Box3().setFromObject(root);
-    const h0 = b0.max.y - b0.min.y;
-    if (h0 > 0.05) {
-      const s = 1.78 / h0;
-      root.scale.setScalar(s);
-      root.position.y = -b0.min.y * s;
-    }
+    root.scale.setScalar(0.0097);
     root.traverse((o) => {
       if (o.isMesh) {
         o.castShadow = true;
@@ -632,6 +627,15 @@ export function heading() {
 }
 
 export function render(snap, map, role, input, now) {
+  if (snap && window.__forceOpponent) {
+    const f = window.__forceOpponent;
+    snap = Object.assign({}, snap, {
+      opponent: { x: f.x, y: f.z },
+      opponentVisible: true,
+      opponentCharacter: f.id || 'hoodie',
+      hidden: false
+    });
+  }
   const canvas = document.getElementById('board');
   if (!canvas) return;
   if (!ready) init(canvas);

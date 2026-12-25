@@ -9,6 +9,7 @@
 
 const http = require('http');
 const fs = require('fs');
+const zlib = require('zlib');
 const path = require('path');
 const { Server } = require('socket.io');
 
@@ -27,26 +28,58 @@ const MIME = {
   '.jpg': 'image/jpeg',
   '.webp': 'image/webp',
   '.ico': 'image/x-icon',
-  '.webmanifest': 'application/manifest+json'
+  '.webmanifest': 'application/manifest+json',
+  '.dae': 'model/vnd.collada+xml'
 };
+
+// Collada and other text assets are big; phones need them gzipped.
+const COMPRESS_EXT = new Set(['.html', '.js', '.css', '.json', '.svg', '.dae']);
+const gzipCache = new Map();
+
+function gzipFor(filePath, data) {
+  if (gzipCache.has(filePath)) return gzipCache.get(filePath);
+  const job = new Promise((resolve) => {
+    zlib.gzip(data, { level: 6 }, (err, buf) => resolve(err ? null : buf));
+  });
+  gzipCache.set(filePath, job);
+  return job;
+}
 
 const NO_CACHE_FILES = new Set(['sw.js', 'manifest.webmanifest']);
 const NO_CACHE_EXT = new Set(['.html', '.js', '.css']);
 
-function sendFile(res, filePath) {
+function sendFile(req, res, filePath) {
   fs.readFile(filePath, (err, data) => {
     if (err) {
       res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
       res.end('Not found');
       return;
     }
-    res.writeHead(200, {
-      'Content-Type': MIME[path.extname(filePath)] || 'application/octet-stream',
+    const ext = path.extname(filePath);
+    const headers = {
+      'Content-Type': MIME[ext] || 'application/octet-stream',
       'Cache-Control':
-        NO_CACHE_FILES.has(path.basename(filePath)) || NO_CACHE_EXT.has(path.extname(filePath))
+        NO_CACHE_FILES.has(path.basename(filePath)) || NO_CACHE_EXT.has(ext)
           ? 'no-cache'
           : 'public, max-age=300'
-    });
+    };
+    const acceptsGzip = /\bgzip\b/.test(req.headers['accept-encoding'] || '');
+    if (acceptsGzip && COMPRESS_EXT.has(ext) && data.length > 1024) {
+      gzipFor(filePath, data).then((gz) => {
+        if (gz) {
+          headers['Content-Encoding'] = 'gzip';
+          headers['Vary'] = 'Accept-Encoding';
+          headers['Content-Length'] = gz.length;
+          res.writeHead(200, headers);
+          res.end(gz);
+          return;
+        }
+        res.writeHead(200, headers);
+        res.end(data);
+      });
+      return;
+    }
+    res.writeHead(200, headers);
     res.end(data);
   });
 }
@@ -70,7 +103,7 @@ function createApp(options) {
       res.end('Forbidden');
       return;
     }
-    sendFile(res, filePath);
+    sendFile(req, res, filePath);
   });
 
   const io = new Server(httpServer, {

@@ -6,6 +6,17 @@
 import * as THREE from '/vendor/three.module.js';
 import { buildHouse } from '/house.js';
 import { buildHumanoid } from '/humanoid.js';
+import { GLTFLoader } from '/vendor/loaders/GLTFLoader.js';
+import { clone as cloneSkeleton } from '/vendor/utils/SkeletonUtils.js';
+
+const CHAR_URL = '/models/Soldier.glb';
+let charProto = null;
+let charClips = [];
+let idleClip = null;
+let charScale = 1;
+let charFootY = 0;
+let charLoading = false;
+let idleLoading = false;
 
 const WALL_H = 2.7;
 const EYE = 1.62;
@@ -76,6 +87,80 @@ function buildFigures() {
     h.group.visible = false;
     scene.add(h.group);
     figures[id] = h;
+  });
+  loadRigged();
+}
+
+function loadRigged() {
+  if (charProto) { applyRigged(); return; }
+  if (charLoading) return;
+  charLoading = true;
+  const loader = new GLTFLoader();
+  loader.load(CHAR_URL, (gltf) => {
+    charProto = gltf.scene;
+    charClips = gltf.animations || [];
+    charLoading = false;
+    applyRigged();
+  }, undefined, () => { charLoading = false; });
+}
+
+function loadIdle() {
+  if (idleClip || idleLoading) return;
+  idleLoading = true;
+  const loader = new ColladaLoader();
+  loader.load(IDLE_URL, (collada) => {
+    idleClip = (collada.animations && collada.animations[0]) || null;
+    idleLoading = false;
+    if (!idleClip) return;
+    Object.keys(figures || {}).forEach((id) => {
+      const fig = figures[id];
+      if (!fig || !fig.rigged || !fig.mixer) return;
+      fig.idle = fig.mixer.clipAction(idleClip);
+      fig.idle.play();
+      fig.idle.setEffectiveWeight(1);
+      if (fig.walk) fig.walk.setEffectiveWeight(0);
+    });
+  }, undefined, () => { idleLoading = false; });
+}
+
+function applyRigged() {
+  if (!charProto || !scene) return;
+  Object.keys(figures).forEach((id) => {
+    const old = figures[id];
+    if (old && old.group) scene.remove(old.group);
+    const root = cloneSkeleton(charProto);
+    root.visible = false;
+    root.updateMatrixWorld(true);
+    const b0 = new THREE.Box3().setFromObject(root);
+    const h0 = b0.max.y - b0.min.y;
+    if (h0 > 0.05) {
+      const s = 1.78 / h0;
+      root.scale.setScalar(s);
+      root.position.y = -b0.min.y * s;
+    }
+    root.traverse((o) => {
+      if (o.isMesh) {
+        o.castShadow = true;
+        o.receiveShadow = true;
+        o.frustumCulled = false;
+        if (o.material) { o.material = o.material.clone(); }
+      }
+    });
+    const mixer = new THREE.AnimationMixer(root);
+    const byName = {};
+    charClips.forEach((c) => { byName[c.name] = c; });
+    const pick = (want) => {
+      const key = Object.keys(byName).find((n) => n.toLowerCase() === want);
+      return key ? byName[key] : null;
+    };
+    const idleSrc = idleClip || charClips[0] || null;
+    const walkSrc = charClips[0] || idleSrc;
+    const idle = idleSrc ? mixer.clipAction(idleSrc) : null;
+    const walk = walkSrc ? mixer.clipAction(walkSrc) : null;
+    if (idle) { idle.play(); idle.setEffectiveWeight(1); }
+    if (walk) { walk.play(); walk.setEffectiveWeight(0); }
+    scene.add(root);
+    figures[id] = { group: root, mixer, idle, walk, rigged: true, update: () => {} };
   });
 }
 
@@ -609,7 +694,15 @@ export function render(snap, map, role, input, now) {
       fig.group.visible = true;
       fig.group.position.set(figureState.x, 0, figureState.z);
       fig.group.rotation.y = figureState.angle;
-      fig.update(dt, speed, 0);
+      if (fig.rigged && fig.mixer) {
+        const w = Math.min(1, Math.max(0, (speed - 0.2) / 1.2));
+        if (fig.walk) fig.walk.setEffectiveWeight(w);
+        if (fig.idle) fig.idle.setEffectiveWeight(1 - w);
+        if (fig.walk) fig.walk.timeScale = Math.min(1.8, Math.max(0.6, speed / 1.6));
+        fig.mixer.update(dt);
+      } else {
+        fig.update(dt, speed, 0);
+      }
     } else {
       figureState.has = false;
     }

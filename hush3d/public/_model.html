@@ -1,0 +1,38 @@
+<!doctype html><html><head><meta charset="utf-8">
+<script type="importmap">{"imports":{"three":"/vendor/three.module.js","three/addons/":"/vendor/"}}</script>
+<style>html,body{margin:0;background:#0b0a0c;overflow:hidden}canvas{display:block}</style></head>
+<body><script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from '/vendor/loaders/GLTFLoader.js';
+const W=390,H=844;
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(W,H); renderer.setPixelRatio(2);
+document.body.appendChild(renderer.domElement);
+const scene=new THREE.Scene(); scene.background=new THREE.Color(0x0b0a0c);
+const cam=new THREE.PerspectiveCamera(34,W/H,0.05,60);
+scene.add(new THREE.AmbientLight(0xffe8d0,0.5));
+const key=new THREE.SpotLight(0xffd9b0,22,18,0.6,0.55,1.4);
+key.position.set(0.6,2.6,3.0); key.target.position.set(0,1.1,0);
+scene.add(key); scene.add(key.target);
+const fill=new THREE.PointLight(0x9fb4ff,3,12); fill.position.set(-1.6,1.9,-1.4); scene.add(fill);
+const clock=new THREE.Clock();
+const mixerList=[];
+const loader=new GLTFLoader();
+window.__load=(url)=>{
+  return new Promise((res,rej)=>{
+    loader.load(url,(g)=>{
+      const root=g.scene;
+      root.traverse((o)=>{ if(o.isMesh){ o.castShadow=true; o.receiveShadow=true; } });
+      scene.add(root);
+      let clips=(g.animations||[]).map(c=>c.name);
+      if(g.animations&&g.animations.length){ const m=new THREE.AnimationMixer(root); const a=m.clipAction(g.animations[0]); a.play(); mixerList.push(m); }
+      const box=new THREE.Box3().setFromObject(root);
+      res({clips, size:[box.max.x-box.min.x, box.max.y-box.min.y, box.max.z-box.min.z]});
+    },undefined,rej);
+  });
+};
+window.__cam=(y,d)=>{ cam.position.set(0,y,d); cam.lookAt(0,1.0,0); cam.updateProjectionMatrix(); };
+window.__clear=()=>{ while(scene.children.length>4){ const c=scene.children[4]; scene.remove(c); } mixerList.length=0; };
+window.__ready=true;
+renderer.setAnimationLoop(()=>{ const dt=clock.getDelta(); mixerList.forEach(m=>m.update(dt)); renderer.render(scene,cam); });
+</script></body></html>

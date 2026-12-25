@@ -49,7 +49,7 @@ function carveCorridor(grid, a, b) {
 }
 
 function split(room, depth, rand, out) {
-  const minRoom = 4;
+  const minRoom = 3;
   const canSplitH = room.h >= minRoom * 2 + 1;
   const canSplitV = room.w >= minRoom * 2 + 1;
   if (depth <= 0 || (!canSplitH && !canSplitV)) {
@@ -153,9 +153,9 @@ const SPOT_LABELS = {
 };
 
 const LEVELS = [
-  { id: 1, name: 'The Apartment', seed: 10421, w: 35, h: 23, depth: 3, stubs: 8, spots: 15, blurb: 'Half a floor of flats, one long hallway, nowhere safe for long.' },
-  { id: 2, name: 'The Basement', seed: 73391, w: 47, h: 31, depth: 4, stubs: 14, spots: 28, blurb: 'Long corridors, dead ends, more doors than you can watch.' },
-  { id: 3, name: 'The Facility', seed: 51277, w: 63, h: 41, depth: 5, stubs: 20, spots: 46, blurb: 'The whole floor. Rooms inside rooms, and the lights are out.' }
+  { id: 1, name: 'The Apartment', seed: 10421, w: 35, h: 23, depth: 4, stubs: 8, spots: 15, blurb: 'Half a floor of flats, one long hallway, nowhere safe for long.' },
+  { id: 2, name: 'The Basement', seed: 73391, w: 47, h: 31, depth: 5, stubs: 14, spots: 28, blurb: 'Long corridors, dead ends, more doors than you can watch.' },
+  { id: 3, name: 'The Facility', seed: 51277, w: 63, h: 41, depth: 6, stubs: 20, spots: 46, blurb: 'The whole floor. Rooms inside rooms, and the lights are out.' }
 ];
 
 function buildLevel(def) {
@@ -273,30 +273,62 @@ function buildLevel(def) {
     label: SPOT_LABELS[cell.kind] || 'Hiding spot'
   }));
 
-  // Doorways: a room cell on the room edge that leads out into a corridor.
-  // Each one gets a door the players open themselves.
+  // Doorways: an opening in a room wall. A wide gap is an archway and stays
+  // open; a gap of one or two cells gets a door you open yourself.
   const doors = [];
   const doorSeen = new Set();
   const taken = new Set(spots.map((spot) => spot.x + ':' + spot.y));
-  kept.forEach((room) => {
-    const consider = (x, y, dir, nx, ny) => {
-      if (!grid[y] || grid[y][x] !== 0) return;
-      if (!grid[ny] || grid[ny][nx] !== 0) return;
-      const key = x + ':' + y;
-      if (doorSeen.has(key) || taken.has(key)) return;
-      if (distance({ x, y }, spawnA) < 2.5 || distance({ x, y }, spawnB) < 2.5) return;
-      doorSeen.add(key);
-      doors.push({ id: 'D' + (doors.length + 1), x, y, dir });
+  const floorAt = (x, y) => grid[y] && grid[y][x] === 0;
+  const placeDoor = (x, y, dir) => {
+    const key = x + ':' + y;
+    if (doorSeen.has(key) || taken.has(key)) return;
+    if (distance({ x, y }, spawnA) < 2.5 || distance({ x, y }, spawnB) < 2.5) return;
+    doorSeen.add(key);
+    doors.push({ id: 'D' + (doors.length + 1), x, y, dir });
+  };
+  const scanEdge = (cells, dir) => {
+    let run = [];
+    const flush = () => {
+      if (run.length && run.length <= 2) {
+        const mid = run[Math.floor(run.length / 2)];
+        placeDoor(mid[0], mid[1], dir);
+      }
+      run = [];
     };
+    cells.forEach((cell) => {
+      const open = floorAt(cell[0], cell[1]) && floorAt(cell[2], cell[3]);
+      if (open) run.push([cell[0], cell[1]]);
+      else flush();
+    });
+    flush();
+  };
+  kept.forEach((room) => {
+    const top = [];
+    const bottom = [];
     for (let x = room.x; x < room.x + room.w; x += 1) {
-      consider(x, room.y, 'n', x, room.y - 1);
-      consider(x, room.y + room.h - 1, 's', x, room.y + room.h);
+      top.push([x, room.y, x, room.y - 1]);
+      bottom.push([x, room.y + room.h - 1, x, room.y + room.h]);
     }
+    scanEdge(top, 'n');
+    scanEdge(bottom, 's');
+    const left = [];
+    const right = [];
     for (let y = room.y; y < room.y + room.h; y += 1) {
-      consider(room.x, y, 'w', room.x - 1, y);
-      consider(room.x + room.w - 1, y, 'e', room.x + room.w, y);
+      left.push([room.x, y, room.x - 1, y]);
+      right.push([room.x + room.w - 1, y, room.x + room.w, y]);
     }
+    scanEdge(left, 'w');
+    scanEdge(right, 'e');
   });
+
+  // a phone should not carry a hundred swinging doors, so thin them out evenly
+  const doorCap = 16 + def.id * 10;
+  let finalDoors = doors;
+  if (doors.length > doorCap) {
+    const stride = Math.ceil(doors.length / doorCap);
+    finalDoors = doors.filter((d, i) => i % stride === 0);
+  }
+  finalDoors = finalDoors.map((d, i) => Object.assign({}, d, { id: 'D' + (i + 1) }));
 
   return {
     id: def.id,
@@ -306,7 +338,7 @@ function buildLevel(def) {
     h: def.h,
     grid,
     rooms: kept,
-    doors,
+    doors: finalDoors,
     spots,
     hunterSpawn: { x: spawnA.x + 0.5, y: spawnA.y + 0.5 },
     hiderSpawn: { x: spawnB.x + 0.5, y: spawnB.y + 0.5 }

@@ -273,6 +273,31 @@ function buildLevel(def) {
     label: SPOT_LABELS[cell.kind] || 'Hiding spot'
   }));
 
+  // Doorways: a room cell on the room edge that leads out into a corridor.
+  // Each one gets a door the players open themselves.
+  const doors = [];
+  const doorSeen = new Set();
+  const taken = new Set(spots.map((spot) => spot.x + ':' + spot.y));
+  kept.forEach((room) => {
+    const consider = (x, y, dir, nx, ny) => {
+      if (!grid[y] || grid[y][x] !== 0) return;
+      if (!grid[ny] || grid[ny][nx] !== 0) return;
+      const key = x + ':' + y;
+      if (doorSeen.has(key) || taken.has(key)) return;
+      if (distance({ x, y }, spawnA) < 2.5 || distance({ x, y }, spawnB) < 2.5) return;
+      doorSeen.add(key);
+      doors.push({ id: 'D' + (doors.length + 1), x, y, dir });
+    };
+    for (let x = room.x; x < room.x + room.w; x += 1) {
+      consider(x, room.y, 'n', x, room.y - 1);
+      consider(x, room.y + room.h - 1, 's', x, room.y + room.h);
+    }
+    for (let y = room.y; y < room.y + room.h; y += 1) {
+      consider(room.x, y, 'w', room.x - 1, y);
+      consider(room.x + room.w - 1, y, 'e', room.x + room.w, y);
+    }
+  });
+
   return {
     id: def.id,
     name: def.name,
@@ -281,6 +306,7 @@ function buildLevel(def) {
     h: def.h,
     grid,
     rooms: kept,
+    doors,
     spots,
     hunterSpawn: { x: spawnA.x + 0.5, y: spawnA.y + 0.5 },
     hiderSpawn: { x: spawnB.x + 0.5, y: spawnB.y + 0.5 }

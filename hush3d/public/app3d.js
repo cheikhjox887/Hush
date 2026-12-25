@@ -426,6 +426,78 @@
         /* ignore */
       }
     },
+    handle: function (volume) {
+      var ctx = this.ensure();
+      if (!ctx) return;
+      try {
+        var vol = volume === undefined ? 1 : volume;
+        var n = Math.floor(ctx.sampleRate * 0.06);
+        var buf = ctx.createBuffer(1, n, ctx.sampleRate);
+        var d = buf.getChannelData(0);
+        for (var i = 0; i < n; i += 1) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 3);
+        var src = ctx.createBufferSource();
+        src.buffer = buf;
+        var hp = ctx.createBiquadFilter();
+        hp.type = 'highpass';
+        hp.frequency.value = 1700;
+        var g = ctx.createGain();
+        g.gain.value = 0.2 * vol;
+        src.connect(hp);
+        hp.connect(g);
+        g.connect(ctx.destination);
+        src.start();
+        var now = ctx.currentTime;
+        var osc = ctx.createOscillator();
+        var og = ctx.createGain();
+        osc.type = 'square';
+        osc.frequency.value = 300;
+        og.gain.setValueAtTime(0.001, now);
+        og.gain.linearRampToValueAtTime(0.1 * vol, now + 0.005);
+        og.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+        osc.connect(og);
+        og.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.1);
+      } catch (err) {
+        /* ignore */
+      }
+    },
+    creak: function (opening, volume) {
+      var ctx = this.ensure();
+      if (!ctx) return;
+      try {
+        var vol = volume === undefined ? 1 : volume;
+        if (vol <= 0.02) return;
+        var dur = 0.85;
+        var n = Math.floor(ctx.sampleRate * dur);
+        var buf = ctx.createBuffer(1, n, ctx.sampleRate);
+        var d = buf.getChannelData(0);
+        for (var i = 0; i < n; i += 1) d[i] = Math.random() * 2 - 1;
+        var src = ctx.createBufferSource();
+        src.buffer = buf;
+        var bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.Q.value = 11;
+        var now = ctx.currentTime;
+        var f0 = opening ? 380 : 640;
+        var f1 = opening ? 940 : 280;
+        bp.frequency.setValueAtTime(f0, now);
+        bp.frequency.linearRampToValueAtTime(f1, now + dur);
+        var g = ctx.createGain();
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.linearRampToValueAtTime(0.15 * vol, now + 0.1);
+        g.gain.linearRampToValueAtTime(0.09 * vol, now + dur * 0.65);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+        src.connect(bp);
+        bp.connect(g);
+        g.connect(ctx.destination);
+        src.start(now);
+        src.stop(now + dur);
+        this.handle(vol * 0.8);
+      } catch (err) {
+        /* ignore */
+      }
+    },
     scare: function () {
       var ctx = this.ensure();
       if (!ctx) return;
@@ -701,6 +773,10 @@
           (ready ? 'Search ' + esc(target.label.toLowerCase()) : 'Catch your breath') + '</button>';
       }
     }
+    if (s.status === 'hunt' && s.nearDoor) {
+      html += '<button class="action alt" data-action="door" data-value="' + esc(s.nearDoor.id) + '">' +
+        (s.nearDoor.open ? 'Pull the door shut' : 'Open the door') + '</button>';
+    }
     if (actions.innerHTML !== html) actions.innerHTML = html;
 
     var veil = document.getElementById('hidden-veil');
@@ -966,6 +1042,23 @@
       vibrate([140, 70, 160]);
     });
 
+    socket.on('door', function (payload) {
+      if (!payload) return;
+      var s = state.snap;
+      var level = state.round && state.round.level;
+      var doors = level && level.doors;
+      var door = null;
+      if (doors) {
+        for (var i = 0; i < doors.length; i += 1) if (doors[i].id === payload.id) door = doors[i];
+      }
+      var vol = 1;
+      if (door && s && s.self) {
+        var dist = Math.hypot(door.x + 0.5 - s.self.x, door.y + 0.5 - s.self.y);
+        vol = Math.max(0, 1 - dist / 14);
+      }
+      Sound.creak(payload.open, vol);
+    });
+
     socket.on('searchEmpty', function (payload) {
       toast('Nothing in the ' + String(payload.label || 'spot').toLowerCase() + '.');
     });
@@ -1072,6 +1165,7 @@
     if (action === 'start') { call('start', {}); return; }
     if (action === 'again') { call('again', {}); return; }
     if (action === 'hide') { call('hide', { spotId: value }); return; }
+    if (action === 'door') { Sound.handle(1); call('door', { id: value }); return; }
     if (action === 'unhide') { call('unhide', {}); return; }
     if (action === 'search') { call('search', { spotId: value }); return; }
 

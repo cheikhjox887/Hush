@@ -7,6 +7,7 @@ import * as THREE from '/vendor/three.module.js';
 import { buildHouse } from '/house.js';
 import { buildHumanoid } from '/humanoid.js';
 import { ColladaLoader } from '/vendor/loaders/ColladaLoader.js';
+import { preloadFurniture, furnitureReady } from '/furniture.js';
 import { clone as cloneSkeleton } from '/vendor/utils/SkeletonUtils.js';
 
 const CHAR_URL = '/models/aj/Walking.dae';
@@ -31,6 +32,7 @@ let dust = null;
 let levelRoot = null;
 let house = null;
 let currentLevelId = 0;
+let currentMap = null;
 let ready = false;
 let yaw = 0;
 let pitch = 0;
@@ -618,7 +620,7 @@ function init(canvas) {
   camera = new THREE.PerspectiveCamera(80, 1, 0.05, 46);
   camera.rotation.order = 'YXZ';
 
-  torch = new THREE.SpotLight(0xffd2a0, 26, 20, 0.72, 0.55, 1.35);
+  torch = new THREE.SpotLight(0xffd2a0, 18, 20, 0.72, 0.55, 1.45);
   torch.castShadow = true;
   torch.shadow.mapSize.set(1024, 1024);
   torch.shadow.camera.near = 0.3;
@@ -650,6 +652,11 @@ function init(canvas) {
 
   buildArms();
   buildFigures();
+
+  // real furniture arrives a moment later; rebuild the room when it does
+  preloadFurniture().then(() => {
+    if (currentMap && levelRoot) buildLevel(currentMap);
+  });
 
   ready = true;
 }
@@ -693,7 +700,10 @@ export function render(snap, map, role, input, now) {
   if (!ready) init(canvas);
   resize(canvas);
   if (!snap || !snap.self || !map) return;
-  if (currentLevelId !== (map.id || 1) || !levelRoot) buildLevel(map);
+  if (currentLevelId !== (map.id || 1) || !levelRoot) {
+    buildLevel(map);
+    currentMap = map;
+  }
 
   const aimKey = String(map.id) + ':' + snap.self.x.toFixed(1) + ':' + snap.self.y.toFixed(1);
   if (aimedKey !== aimKey && !snap.hidden) {
@@ -707,6 +717,7 @@ export function render(snap, map, role, input, now) {
   const k = Math.min(1, dt * 14);
   posX += (snap.self.x - posX) * k;
   posZ += (snap.self.y - posZ) * k;
+  if (window.__forcePos) { posX = window.__forcePos.x; posZ = window.__forcePos.y; }
 
   const mag = Math.hypot(input.x, input.y);
   moving = mag > 0.2 ? mag : 0;
@@ -718,7 +729,7 @@ export function render(snap, map, role, input, now) {
 
   const flicker = 0.9 + 0.07 * Math.sin(now * 0.011) + 0.04 * Math.sin(now * 0.037 + 1.7);
   const hidden = snap.hidden ? 0.28 : 1;
-  torch.intensity = 26 * flicker * hidden;
+  torch.intensity = 18 * flicker * hidden;
   torch.distance = role === 'hunter' ? 18 : 15;
 
   if (arms) {
@@ -727,7 +738,10 @@ export function render(snap, map, role, input, now) {
     arms.visible = !snap.hidden;
   }
 
-  if (house) house.update(posX, posZ, dt);
+  if (house) {
+    if (snap.doors) house.setDoors(snap.doors);
+    house.update(posX, posZ, dt);
+  }
 
   if (figures && Object.keys(figures).length) {
     const op = snap.opponent;
@@ -871,6 +885,8 @@ window.__hush3d = () => ({
 window.__scene = () => scene;
 window.__torch = () => torch;
 window.__arms = () => arms;
+window.__doors = (list) => { if (house) house.setDoors(list); };
+window.__house = () => house;
 window.__level = () => levelRoot;
 window.__cam = () => camera;
 

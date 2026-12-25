@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8" />
+<title>furniture</title>
+<style>html,body{margin:0;height:100%;background:#20242a;overflow:hidden}canvas{display:block}</style>
+<script type="importmap">
+{ "imports": { "three": "/vendor/three.module.js", "three/addons/": "/vendor/" } }
+</script>
+</head>
+<body>
+<script type="module">
+import * as THREE from '/vendor/three.module.js';
+import { preloadFurniture, piece, FURNITURE_NAMES } from '/furniture.js';
+
+const W = 1400, H = 900;
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(W, H);
+renderer.setPixelRatio(1);
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x20242a);
+const camera = new THREE.PerspectiveCamera(45, W / H, 0.1, 200);
+
+scene.add(new THREE.HemisphereLight(0xffffff, 0x404050, 1.6));
+const key = new THREE.DirectionalLight(0xffffff, 1.4);
+key.position.set(6, 12, 10);
+scene.add(key);
+
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.MeshLambertMaterial({ color: 0x2c3038 }));
+floor.rotation.x = -Math.PI / 2;
+scene.add(floor);
+
+preloadFurniture().then(() => {
+  const cols = 8;
+  const stepX = 2.6, stepZ = 3.0;
+  FURNITURE_NAMES.forEach((name, i) => {
+    const cx = (i % cols) * stepX;
+    const cz = Math.floor(i / cols) * stepZ;
+    const p = piece(name, { x: cx, z: cz });
+    if (p) scene.add(p);
+    const c = document.createElement('canvas');
+    c.width = 256; c.height = 48;
+    const g = c.getContext('2d');
+    g.fillStyle = '#101418'; g.fillRect(0, 0, 256, 48);
+    g.fillStyle = '#dfe6ee'; g.font = '20px monospace';
+    g.fillText(name, 6, 32);
+    const tex = new THREE.CanvasTexture(c);
+    const label = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 0.42), new THREE.MeshBasicMaterial({ map: tex, transparent: true }));
+    label.position.set(cx, 0.02, cz + 1.15);
+    label.rotation.x = -Math.PI / 2;
+    scene.add(label);
+  });
+  const rows = Math.ceil(FURNITURE_NAMES.length / cols);
+  window.__count = FURNITURE_NAMES.length;
+  window.__view = (px, py, pz, tx, ty, tz) => {
+    camera.position.set(px, py, pz);
+    camera.lookAt(tx, ty, tz);
+    renderer.render(scene, camera);
+  };
+  window.__rows = rows;
+  window.__cols = cols;
+  window.__step = [stepX, stepZ];
+  camera.position.set((cols - 1) * stepX / 2, 18, rows * stepZ + 8);
+  camera.lookAt((cols - 1) * stepX / 2, 0, (rows - 1) * stepZ / 2);
+  renderer.render(scene, camera);
+  window.__ready = true;
+});
+</script>
+</body>
+</html>

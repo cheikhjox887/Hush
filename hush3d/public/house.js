@@ -4,6 +4,7 @@
  * of draw calls so it stays cheap on a phone.
  */
 import * as THREE from '/vendor/three.module.js';
+import { piece } from '/furniture.js';
 
 const WALL_H = 2.7;
 
@@ -168,6 +169,8 @@ export function houseMaterials() {
     art: new THREE.MeshLambertMaterial({ color: 0x5d4a3a }),
     stone: new THREE.MeshLambertMaterial({ map: stone, color: 0x8e9096 }),
     linen: new THREE.MeshLambertMaterial({ color: 0x9c9aa0 }),
+    door: new THREE.MeshLambertMaterial({ map: wood, color: 0x7a5c40 }),
+    doorPanel: new THREE.MeshLambertMaterial({ map: wood, color: 0x8d6c4c }),
     dark: new THREE.MeshLambertMaterial({ color: 0x141416 })
   };
 }
@@ -185,104 +188,77 @@ function roomKind(room, index) {
   return order[index % order.length];
 }
 
-function fillBedroom(b, room, cx, cy) {
-  const bx = room.x + 1.2;
-  const by = room.y + 1.2;
-  // bed
-  b.box('woodDark', 1.5, 0.3, 2.0, bx + 0.75, 0.22, by + 1.0);
-  b.box('linen', 1.42, 0.22, 1.9, bx + 0.75, 0.48, by + 1.0);
-  b.box('fabric', 1.42, 0.1, 1.1, bx + 0.75, 0.6, by + 1.35);
-  b.box('porcelain', 0.5, 0.14, 0.32, bx + 0.45, 0.62, by + 0.2);
-  b.box('porcelain', 0.5, 0.14, 0.32, bx + 1.05, 0.62, by + 0.2);
-  // wardrobe
-  b.box('wood', 1.1, 2.0, 0.55, cx + 1.4, 1.0, room.y + 0.35);
-  b.box('woodDark', 0.02, 1.8, 0.02, cx + 1.4, 1.0, room.y + 0.64);
-  b.cyl('metal', 0.02, 0.02, 0.12, 6, cx + 1.2, 1.0, room.y + 0.65, Math.PI / 2);
-  // nightstand
-  b.box('wood', 0.5, 0.5, 0.45, bx + 1.75, 0.25, by + 0.2);
-  b.cyl('metal', 0.09, 0.12, 0.22, 8, bx + 1.75, 0.62, by + 0.2);
-  // picture
-  b.box('frame', 0.7, 0.9, 0.05, cx - 0.6, 1.7, room.y + 0.04);
-  b.box('art', 0.58, 0.78, 0.03, cx - 0.6, 1.7, room.y + 0.07);
-}
-
-function fillLiving(b, room, cx, cy) {
-  // sofa against the top wall
-  const sx = cx - 0.9;
-  const sy = room.y + 0.7;
-  b.box('fabric', 2.0, 0.42, 0.85, sx + 1.0, 0.34, sy);
-  b.box('fabric', 2.0, 0.55, 0.22, sx + 1.0, 0.75, sy - 0.32);
-  b.box('fabric', 0.22, 0.55, 0.85, sx - 0.05, 0.6, sy);
-  b.box('fabric', 0.22, 0.55, 0.85, sx + 2.05, 0.6, sy);
-  b.box('fabricRed', 0.42, 0.42, 0.16, sx + 0.5, 0.66, sy - 0.15);
-  b.box('fabricRed', 0.42, 0.42, 0.16, sx + 1.45, 0.66, sy - 0.15);
-  // coffee table
-  b.box('wood', 1.2, 0.08, 0.6, cx + 0.3, 0.42, cy + 1.2);
-  b.box('woodDark', 0.08, 0.42, 0.08, cx - 0.2, 0.21, cy + 0.95);
-  b.box('woodDark', 0.08, 0.42, 0.08, cx + 0.8, 0.21, cy + 0.95);
-  b.box('woodDark', 0.08, 0.42, 0.08, cx - 0.2, 0.21, cy + 1.45);
-  b.box('woodDark', 0.08, 0.42, 0.08, cx + 0.8, 0.21, cy + 1.45);
-  // armchair
-  b.box('fabric', 0.85, 0.42, 0.85, cx + 1.7, 0.34, cy + 0.9);
-  b.box('fabric', 0.85, 0.6, 0.2, cx + 1.7, 0.72, cy + 0.5);
-  // rug
-  b.box('fabricRed', 2.2, 0.02, 1.5, cx + 0.3, 0.012, cy + 1.1);
-  // tv on a stand
-  b.box('woodDark', 1.3, 0.45, 0.4, cx + 0.3, 0.24, room.y + 0.4);
-  b.box('dark', 1.1, 0.62, 0.06, cx + 0.3, 1.0, room.y + 0.3);
-  // floor lamp
-  b.cyl('metal', 0.02, 0.02, 1.5, 6, room.x + 0.6, 0.75, cy + 0.6);
-  b.cyl('fabric', 0.18, 0.24, 0.3, 10, room.x + 0.6, 1.6, cy + 0.6);
-  // bookshelf
-  b.box('wood', 0.4, 1.9, 1.2, room.x + room.w - 0.4, 0.95, cy + 0.4);
-  for (let i = 0; i < 4; i += 1) {
-    b.box('woodDark', 0.36, 0.03, 1.15, room.x + room.w - 0.4, 0.3 + i * 0.45, cy + 0.4);
+// Furniture is real geometry now: CC0 Kenney models, dropped against the walls
+// of each room. Everything here is visual only, so nothing can trap a player.
+function fillBedroom(b, add, room, cx, cy, clear) {
+  const put = (name, x, z, ry, extra) => {
+    if (!clear(x, z)) return;
+    add(name, Object.assign({ x: x, z: z, ry: ry || 0 }, extra || {}));
+  };
+  put('bedDouble', cx, room.y + 1.15, 0);
+  put('sideTableDrawers', cx - 1.05, room.y + 0.4, 0);
+  put('sideTableDrawers', cx + 1.05, room.y + 0.4, 0);
+  put('lampRoundTable', cx + 1.05, room.y + 0.4, 0, { y: 0.6 });
+  put('bookcaseClosedDoors', room.x + 0.55, cy + 0.9, Math.PI / 2);
+  put('cabinetBedDrawer', room.x + room.w - 0.5, cy - 0.7, -Math.PI / 2);
+  put('rugRound', cx, cy + 0.9, 0);
+  if (clear(cx, room.y + 0.4)) {
+    b.box('frame', 0.72, 0.92, 0.05, cx, 1.72, room.y + 0.05);
+    b.box('art', 0.6, 0.8, 0.03, cx, 1.72, room.y + 0.08);
   }
 }
 
-function fillKitchen(b, room, cx, cy) {
-  const top = room.y + 0.55;
-  b.box('wood', Math.max(2.2, room.w - 1.4), 0.9, 0.6, cx, 0.45, top);
-  b.box('stone', Math.max(2.2, room.w - 1.4), 0.06, 0.64, cx, 0.93, top);
-  b.box('metal', 0.5, 0.1, 0.4, cx - 0.7, 0.97, top);
-  b.cyl('metal', 0.02, 0.02, 0.22, 6, cx - 0.7, 1.1, top - 0.2);
-  // upper cabinets
-  b.box('wood', Math.max(2.0, room.w - 2.0), 0.7, 0.35, cx, 1.95, room.y + 0.35);
-  // fridge
-  b.box('metal', 0.7, 1.9, 0.65, room.x + 0.75, 0.95, room.y + 0.65);
-  b.box('dark', 0.03, 1.6, 0.03, room.x + 1.1, 1.0, room.y + 0.99);
-  // table and chairs
-  b.box('wood', 1.1, 0.07, 0.8, cx + 0.2, 0.74, cy + 1.3);
-  b.box('woodDark', 0.07, 0.74, 0.07, cx - 0.25, 0.37, cy + 0.95);
-  b.box('woodDark', 0.07, 0.74, 0.07, cx + 0.65, 0.37, cy + 0.95);
-  b.box('woodDark', 0.07, 0.74, 0.07, cx - 0.25, 0.37, cy + 1.65);
-  b.box('woodDark', 0.07, 0.74, 0.07, cx + 0.65, 0.37, cy + 1.65);
-  [0, 1].forEach((i) => {
-    const off = i === 0 ? -0.85 : 0.85;
-    b.box('wood', 0.42, 0.05, 0.42, cx + 0.2 + off, 0.45, cy + 1.3);
-    b.box('wood', 0.42, 0.55, 0.05, cx + 0.2 + off, 0.72, cy + 1.3 + (i === 0 ? -0.19 : 0.19));
-    b.box('woodDark', 0.05, 0.45, 0.05, cx + 0.2 + off - 0.16, 0.22, cy + 1.3 - 0.16);
-    b.box('woodDark', 0.05, 0.45, 0.05, cx + 0.2 + off + 0.16, 0.22, cy + 1.3 - 0.16);
-    b.box('woodDark', 0.05, 0.45, 0.05, cx + 0.2 + off - 0.16, 0.22, cy + 1.3 + 0.16);
-    b.box('woodDark', 0.05, 0.45, 0.05, cx + 0.2 + off + 0.16, 0.22, cy + 1.3 + 0.16);
-  });
+function fillLiving(b, add, room, cx, cy, clear) {
+  const put = (name, x, z, ry, extra) => {
+    if (!clear(x, z)) return;
+    add(name, Object.assign({ x: x, z: z, ry: ry || 0 }, extra || {}));
+  };
+  put('loungeSofaLong', cx, room.y + 0.75, 0);
+  put('tableCoffee', cx, cy + 0.35, 0);
+  put('rugRectangle', cx, cy + 0.35, 0);
+  put('loungeSofa', room.x + 0.75, cy + 0.35, Math.PI / 2);
+  put('chairRounded', cx + 1.15, cy + 0.9, -0.6);
+  put('cabinetTelevision', cx, room.y + room.h - 0.4, Math.PI);
+  put('televisionModern', cx, room.y + room.h - 0.28, Math.PI, { y: 0.52 });
+  put('bookcaseOpen', room.x + room.w - 0.45, cy - 0.4, -Math.PI / 2);
+  put('pottedPlant', room.x + 0.6, room.y + room.h - 0.7, 0);
+  put('lampRoundTable', cx - 1.1, cy + 0.9, 0);
+  if (clear(cx, room.y + 0.6)) {
+    b.box('frame', 1.1, 0.7, 0.05, cx - 1.6, 1.85, room.y + 0.05);
+    b.box('art', 0.98, 0.58, 0.03, cx - 1.6, 1.85, room.y + 0.08);
+  }
 }
 
-function fillBathroom(b, room, cx, cy) {
-  // bathtub
-  b.box('porcelain', 1.7, 0.55, 0.75, cx, 0.28, room.y + 0.75);
-  b.box('dark', 1.5, 0.12, 0.55, cx, 0.5, room.y + 0.75);
-  // toilet
-  b.box('porcelain', 0.42, 0.4, 0.55, room.x + 0.8, 0.2, cy + 1.0);
-  b.box('porcelain', 0.42, 0.5, 0.2, room.x + 0.8, 0.55, cy + 0.78);
-  b.cyl('porcelain', 0.2, 0.22, 0.1, 12, room.x + 0.8, 0.42, cy + 1.0);
-  // sink
-  b.cyl('porcelain', 0.12, 0.1, 0.7, 10, room.x + room.w - 0.7, 0.35, cy + 0.6);
-  b.box('porcelain', 0.5, 0.14, 0.4, room.x + room.w - 0.7, 0.74, cy + 0.6);
-  b.cyl('metal', 0.015, 0.015, 0.18, 6, room.x + room.w - 0.7, 0.86, cy + 0.45);
-  // mirror
-  b.box('frame', 0.55, 0.7, 0.04, room.x + room.w - 0.7, 1.55, room.y + 0.06);
-  b.box('glass', 0.46, 0.6, 0.02, room.x + room.w - 0.7, 1.55, room.y + 0.09);
+function fillKitchen(b, add, room, cx, cy, clear) {
+  const put = (name, x, z, ry, extra) => {
+    if (!clear(x, z)) return;
+    add(name, Object.assign({ x: x, z: z, ry: ry || 0 }, extra || {}));
+  };
+  const top = room.y + 0.62;
+  const span = Math.max(1, Math.min(4, room.w - 2));
+  for (let i = 0; i < span; i += 1) {
+    const x = cx + (i - (span - 1) / 2) * 0.62;
+    const name = i === 0 ? 'kitchenSink' : i === 1 ? 'kitchenStove' : 'kitchenCabinet';
+    put(name, x, top, 0);
+    put('kitchenCabinetUpper', x, room.y + 0.3, 0, { y: 1.55 });
+  }
+  put('kitchenFridge', room.x + 0.55, room.y + 1.5, Math.PI / 2);
+  put('tableCoffee', cx, cy + 1.0, 0, { scale: 1.25 });
+  put('chair', cx - 0.8, cy + 1.0, Math.PI / 2);
+  put('chair', cx + 0.8, cy + 1.0, -Math.PI / 2);
+  put('trashcan', room.x + room.w - 0.5, room.y + 0.5, 0);
+}
+
+function fillBathroom(b, add, room, cx, cy, clear) {
+  const put = (name, x, z, ry, extra) => {
+    if (!clear(x, z)) return;
+    add(name, Object.assign({ x: x, z: z, ry: ry || 0 }, extra || {}));
+  };
+  put('bathtub', cx, room.y + 0.8, 0);
+  put('toilet', room.x + 0.65, cy + 0.9, Math.PI / 2);
+  put('bathroomSink', room.x + room.w - 0.55, cy + 0.6, -Math.PI / 2);
+  put('bathroomMirror', room.x + room.w - 0.22, cy + 0.6, -Math.PI / 2, { y: 1.15 });
+  put('bathroomCabinet', room.x + room.w - 0.5, room.y + 0.5, -Math.PI / 2);
 }
 
 export function buildHouse(map) {
@@ -291,7 +267,7 @@ export function buildHouse(map) {
   const avoid = [map.hunterSpawn, map.hiderSpawn].filter(Boolean);
   const clear = (x, z) => {
     for (let i = 0; i < avoid.length; i += 1) {
-      if (Math.hypot(x - avoid[i].x, z - avoid[i].y) < 2.6) return false;
+      if (Math.hypot(x - avoid[i].x, z - avoid[i].y) < 2.4) return false;
     }
     return true;
   };
@@ -300,69 +276,105 @@ export function buildHouse(map) {
     if (!clear(x, z)) return;
     boxRaw(key, w, h, d, x, y, z, ry, rx);
   };
-  const doors = [];
+
+  const furn = new THREE.Group();
+  const doorPts = (map.doors || []).map((d) => ({ x: d.x + 0.5, y: d.y + 0.5 }));
+  const nearDoor = (x, z) => doorPts.some((p) => Math.hypot(p.x - x, p.y - z) < 1.0);
+  const add = (name, opts) => {
+    if (opts && nearDoor(opts.x, opts.z)) return null;
+    const p = piece(name, opts);
+    if (p) furn.add(p);
+    return p;
+  };
 
   const rooms = (map.rooms || []).filter((r) => r.w >= 3 && r.h >= 3);
+
+  // skirting boards and a chair rail run round every room, so a room reads as a
+  // room and not as a corridor with furniture in it
+  const trim = (room) => {
+    for (let y = room.y; y < room.y + room.h; y += 1) {
+      for (let x = room.x; x < room.x + room.w; x += 1) {
+        if (!map.grid[y] || map.grid[y][x] !== 0) continue;
+        const cx = x + 0.5;
+        const cz = y + 0.5;
+        const up = map.grid[y - 1] && map.grid[y - 1][x] === 1;
+        const down = map.grid[y + 1] && map.grid[y + 1][x] === 1;
+        const left = map.grid[y][x - 1] === 1;
+        const right = map.grid[y][x + 1] === 1;
+        if (up) {
+          b.box('woodDark', 1, 0.14, 0.045, cx, 0.07, y + 0.028);
+          b.box('woodDark', 1, 0.045, 0.05, cx, 1.02, y + 0.03);
+        }
+        if (down) {
+          b.box('woodDark', 1, 0.14, 0.045, cx, 0.07, y + 0.972);
+          b.box('woodDark', 1, 0.045, 0.05, cx, 1.02, y + 0.97);
+        }
+        if (left) {
+          b.box('woodDark', 0.045, 0.14, 1, x + 0.028, 0.07, cz);
+          b.box('woodDark', 0.05, 0.045, 1, x + 0.03, 1.02, cz);
+        }
+        if (right) {
+          b.box('woodDark', 0.045, 0.14, 1, x + 0.972, 0.07, cz);
+          b.box('woodDark', 0.05, 0.045, 1, x + 0.97, 1.02, cz);
+        }
+      }
+    }
+  };
+
   rooms.forEach((room, i) => {
     const c = roomCentre(room);
     const kind = roomKind(room, i);
-    if (kind === 'bedroom') fillBedroom(b, room, c.x, c.y);
-    else if (kind === 'living') fillLiving(b, room, c.x, c.y);
-    else if (kind === 'kitchen') fillKitchen(b, room, c.x, c.y);
-    else fillBathroom(b, room, c.x, c.y);
+    if (kind === 'bedroom') fillBedroom(b, add, room, c.x, c.y, clear);
+    else if (kind === 'living') fillLiving(b, add, room, c.x, c.y, clear);
+    else if (kind === 'kitchen') fillKitchen(b, add, room, c.x, c.y, clear);
+    else fillBathroom(b, add, room, c.x, c.y, clear);
+    trim(room);
+  });
+
+  // door casings, so the opening looks cut into a wall rather than a hole
+  const doors = [];
+  const baseYaw = (dir) => (dir === 'n' || dir === 's' ? 0 : -Math.PI / 2);
+  const openYaw = { n: -1.62, s: 1.62, w: 0.05, e: -3.19 };
+  (map.doors || []).forEach((d) => {
+    const isX = d.dir === 'n' || d.dir === 's';
+    const planeZ = d.dir === 'n' ? d.y : d.y + 1;
+    const planeX = d.dir === 'w' ? d.x : d.x + 1;
+    const hx = isX ? d.x : planeX;
+    const hz = isX ? planeZ : d.y;
+    if (isX) {
+      b.box('frame', 0.1, 2.16, 0.14, d.x, 1.08, planeZ);
+      b.box('frame', 0.1, 2.16, 0.14, d.x + 1, 1.08, planeZ);
+      b.box('frame', 1.1, 0.1, 0.14, d.x + 0.5, 2.11, planeZ);
+    } else {
+      b.box('frame', 0.14, 2.16, 0.1, planeX, 1.08, d.y);
+      b.box('frame', 0.14, 2.16, 0.1, planeX, 1.08, d.y + 1);
+      b.box('frame', 0.14, 0.1, 1.1, planeX, 2.11, d.y + 0.5);
+    }
+    const hinge = new THREE.Group();
+    hinge.position.set(hx, 0, hz);
+    const leaf = new THREE.Mesh(new THREE.BoxGeometry(0.98, 2.04, 0.055), mats.door);
+    leaf.position.set(0.49, 1.02, 0);
+    leaf.castShadow = true;
+    leaf.receiveShadow = true;
+    hinge.add(leaf);
+    // two raised panels on the leaf, so a door is not a flat slab
+    const panelA = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.62, 0.02), mats.doorPanel);
+    panelA.position.set(0.31, 1.42, 0.038);
+    const panelB = panelA.clone();
+    panelB.position.set(0.69, 1.42, 0.038);
+    const panelC = panelA.clone();
+    panelC.position.set(0.31, 0.62, 0.038);
+    const panelD = panelA.clone();
+    panelD.position.set(0.69, 0.62, 0.038);
+    hinge.add(panelA, panelB, panelC, panelD);
+    const knob = new THREE.Mesh(new THREE.SphereGeometry(0.032, 8, 6), mats.metal);
+    knob.position.set(0.88, 1.02, 0.06);
+    hinge.add(knob);
+    hinge.rotation.y = baseYaw(d.dir);
+    doors.push({ id: d.id, hinge, base: baseYaw(d.dir), open: openYaw[d.dir], t: 0, target: 0 });
   });
 
   const staticGroup = b.build(mats);
-
-  // doors: every floor cell on a room edge that leads out is a doorway
-  const doorMat = mats.wood;
-  const frameMat = mats.frame;
-  const doorGroup = new THREE.Group();
-  const seen = new Set();
-  rooms.forEach((room) => {
-    const cells = [];
-    for (let x = room.x; x < room.x + room.w; x += 1) {
-      cells.push([x, room.y - 1]);
-      cells.push([x, room.y + room.h]);
-    }
-    for (let y = room.y; y < room.y + room.h; y += 1) {
-      cells.push([room.x - 1, y]);
-      cells.push([room.x + room.w, y]);
-    }
-    cells.forEach(([x, y]) => {
-      if (!map.grid[y] || map.grid[y][x] !== 0) return;
-      // an opening only counts if the cell just outside the room is also open
-      const inside = (
-        (x >= room.x && x < room.x + room.w && (y === room.y - 1 || y === room.y + room.h)) ||
-        (y >= room.y && y < room.y + room.h && (x === room.x - 1 || x === room.x + room.w))
-      );
-      if (!inside) return;
-      const key = x + ':' + y;
-      if (seen.has(key)) return;
-      seen.add(key);
-      const pivot = new THREE.Group();
-      pivot.position.set(x + 0.5, 0, y + 0.5);
-      const leaf = new THREE.Mesh(new THREE.BoxGeometry(0.92, 2.05, 0.06), doorMat);
-      leaf.position.set(0.46, 1.02, 0);
-      leaf.castShadow = true;
-      leaf.receiveShadow = true;
-      const knob = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 6), mats.metal);
-      knob.position.set(0.84, 1.0, 0.05);
-      pivot.add(leaf);
-      pivot.add(knob);
-      const hinge = new THREE.Group();
-      hinge.add(pivot);
-      doorGroup.add(hinge);
-      doors.push({ hinge, x: x + 0.5, y: y + 0.5, open: 0, angle: Math.random() > 0.5 ? 1 : -1 });
-      // frame posts
-      const post1 = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.15, 0.08), frameMat);
-      post1.position.set(x + 0.5 - 0.5, 1.07, y + 0.5);
-      const post2 = post1.clone();
-      post2.position.x = x + 0.5 + 0.5;
-      doorGroup.add(post1);
-      doorGroup.add(post2);
-    });
-  });
 
   // windows on the outer wall, every few cells (merged into the static mesh)
   const addWindow = (wx, wy, ry) => {
@@ -392,20 +404,34 @@ export function buildHouse(map) {
     addWindow(map.w - 1, y, -Math.PI / 2);
   }
 
+  const doorGroup = new THREE.Group();
+  doors.forEach((d) => doorGroup.add(d.hinge));
+
   const group = new THREE.Group();
   group.add(staticGroup);
   group.add(doorGroup);
+  group.add(furn);
+
+  const byId = new Map();
+  doors.forEach((d) => byId.set(d.id, d));
 
   return {
     group,
     doors,
+    setDoors(list) {
+      if (!list) return;
+      for (let i = 0; i < list.length; i += 1) {
+        const d = byId.get(list[i].id);
+        if (d) d.target = list[i].open ? 1 : 0;
+      }
+    },
     update(px, pz, dt) {
       for (let i = 0; i < doors.length; i += 1) {
         const d = doors[i];
-        const near = Math.hypot(px - d.x, pz - d.y) < 3.4;
-        const target = near ? 1 : 0;
-        d.open += (target - d.open) * Math.min(1, dt * 4.5);
-        d.hinge.rotation.y = d.open * d.angle * 1.45;
+        if (Math.abs(d.target - d.t) < 0.001) continue;
+        d.t += (d.target - d.t) * Math.min(1, dt * 7.5);
+        if (Math.abs(d.target - d.t) < 0.002) d.t = d.target;
+        d.hinge.rotation.y = d.base + (d.open - d.base) * d.t;
       }
     }
   };

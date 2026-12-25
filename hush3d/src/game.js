@@ -150,6 +150,40 @@ function moveActor(map, actor, dx, dy, speed, dt) {
   if (!blocked(map, actor.x, actor.y + stepY)) actor.y += stepY;
 }
 
+// ---------------------------------------------------------------- doors
+
+function setDoor(io, room, door, open) {
+  if (!door || door.open === open) return false;
+  const round = room.round;
+  if (!round || !round.map) return false;
+  door.open = open;
+  const row = round.map.grid[door.y];
+  if (row && row[door.x] !== undefined) row[door.x] = open ? 0 : 1;
+  emitBoth(io, room, 'door', { id: door.id, open });
+  return true;
+}
+
+function doorAction(store, io, room, playerId, doorId) {
+  const round = room.round;
+  if (!round || room.status !== 'hunt') return { ok: false, error: 'Not now.' };
+  const role = roleOf(room, playerId);
+  const actor = role === 'hunter' ? round.hunter : round.hider;
+  if (!actor) return { ok: false, error: 'Not now.' };
+  const door = (round.doors || []).find((d) => d.id === doorId);
+  if (!door) return { ok: false, error: 'That door is gone.' };
+  if (Math.hypot(door.x + 0.5 - actor.x, door.y + 0.5 - actor.y) > 2.3) {
+    return { ok: false, error: 'Too far from that door.' };
+  }
+  if (door.open) {
+    const hunterNear = Math.hypot(door.x + 0.5 - round.hunter.x, door.y + 0.5 - round.hunter.y) < 0.8;
+    const hiderNear = Math.hypot(door.x + 0.5 - round.hider.x, door.y + 0.5 - round.hider.y) < 0.8;
+    if (hunterNear || hiderNear) return { ok: false, error: 'Someone is standing in it.' };
+  }
+  setDoor(io, room, door, !door.open);
+  pushState(io, room);
+  return { ok: true, open: door.open };
+}
+
 // ---------------------------------------------------------------- emit
 
 function emitTo(io, room, playerId, event, payload) {
@@ -188,6 +222,7 @@ function roundPayload(room, playerId) {
       rooms: map.rooms || [],
       hunterSpawn: map.hunterSpawn,
       hiderSpawn: map.hiderSpawn,
+      doors: map.doors || [],
       spots: map.spots
     },
     endsAt: room.round.endsAt,
@@ -212,9 +247,16 @@ function beginRound(io, room) {
 
   room.status = 'countdown';
   room.phaseEndsAt = Date.now() + room.store.options.countdownMs;
+  // the round gets its own copy of the grid so a closed door blocks movement,
+  // sight and the bot's pathfinding without touching the cached level
+  const grid = map.grid.map((row) => row.slice());
+  const doors = (map.doors || []).map((d) => ({ id: d.id, x: d.x, y: d.y, dir: d.dir, open: false }));
+  doors.forEach((d) => { if (grid[d.y] && grid[d.y][d.x] === 0) grid[d.y][d.x] = 1; });
+  const mapView = Object.assign({}, map, { grid });
   room.round = {
     number,
-    map,
+    map: mapView,
+    doors,
     hunterId,
     hiderId,
     hunter: { x: map.hunterSpawn.x, y: map.hunterSpawn.y, input: { x: 0, y: 0 } },
@@ -329,10 +371,14 @@ function snapshot(room, playerId) {
   const them = isHunter ? round.hider : round.hunter;
 
   base.role = role;
+  base.doors = (round.doors || []).map((d) => ({ id: d.id, open: d.open }));
   base.character = me ? me.character : 'hoodie';
   base.partnerCharacter = partner ? partner.character : 'coat';
   base.self = { x: self.x, y: self.y };
   base.timeLeft = Math.max(0, round.endsAt - Date.now());
+
+  const nearDoor = (round.doors || []).find((d) => Math.hypot(d.x + 0.5 - self.x, d.y + 0.5 - self.y) <= 2.0);
+  base.nearDoor = nearDoor ? { id: nearDoor.id, open: nearDoor.open } : null;
 
   const dist = Math.hypot(them.x - self.x, them.y - self.y);
   const proximity = Math.max(0, Math.min(1, 1 - dist / SENSE_RANGE));
@@ -693,6 +739,11 @@ function botThink(room, io, now) {
   const brain = room.brain;
   const map = round.map;
   const isHunter = round.hunterId === bot.id;
+  const botActor = isHunter ? round.hunter : round.hider;
+  (round.doors || []).forEach((d) => {
+    if (d.open) return;
+    if (Math.hypot(d.x + 0.5 - botActor.x, d.y + 0.5 - botActor.y) < 1.4) setDoor(io, room, d, true);
+  });
 
   if (isHunter) {
     const hunter = round.hunter;
@@ -901,6 +952,12 @@ function attach(store, io, socket) {
     const room = roomFor(null);
     if (!room) return;
     setInput(store, room, socket.data.playerId, payload);
+  });
+
+  socket.on('door', (payload, ack) => {
+    const room = roomFor(ack);
+    if (!room) return;
+    reply(ack)(doorAction(store, io, room, socket.data.playerId, payload && payload.id));
   });
 
   socket.on('hide', (payload, ack) => {
